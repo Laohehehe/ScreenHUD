@@ -1,0 +1,97 @@
+# ScreenHUD 安卓端（信息显示端）
+
+原生 Java（Android 11 / API 30）横屏信息显示端，不需要 WebView、不需要 Gradle。
+监听 TCP 9000 端口，接收 Windows 端发送的 NDJSON 帧（见 [../Protocol.md](../Protocol.md)），以 2340×1080 横屏全屏界面实时显示。
+
+![真机仪表盘截图](docs/dashboard.png)
+
+等待连接时的画面：
+
+![真机等待页截图](docs/waiting.png)
+
+## 界面与行为
+
+- 横屏锁定（`sensorLandscape`），全屏沉浸：隐藏状态栏与导航栏，绘制到刘海区域（`shortEdges`），没有标题栏、按钮或其他多余元素。
+- 打开期间常亮：`FLAG_KEEP_SCREEN_ON`（系统息屏超时不会熄屏）。
+- 没有数据时显示“等待电脑连接”和本机接收地址（如 `192.168.31.10:9000`）；收到帧后显示：
+  - 左侧：主机名、时钟、日期、接收地址；
+  - CPU：总使用率、频率、温度、每核柱状图（平滑动画，柱数自适应逻辑核数）；
+  - 内存、GPU：使用率进度条、温度、显存占用、GPU 型号；
+  - 正在播放：SMTC 封面、标题、艺术家、专辑、进度与时间、播放状态（中文）。
+- 断线或超过 3.5 秒没有新帧：保留最后一帧，连接状态点变灰，播放状态点变灰，播放进度冻结；重新连接后自动恢复。
+- 没有 GPU / SMTC / 温度数据时显示占位（“未检测到”“暂无播放”“—”）。
+- 返回手势/返回键结束显示（没有退出按钮）。
+- 启动图标为自适应图标（由 `tools/make_icons.py` 生成）。
+
+设计稿：[design/ui-preview.html](design/ui-preview.html)、[design/preview.png](design/preview.png)。用户已过目并确认采用 Java 原生自绘，**不使用 WebView**。
+
+## 文件
+
+| 路径 | 说明 |
+| --- | --- |
+| `app/src/com/laohehehe/screenhud/MainActivity.java` | 全屏沉浸、常亮、横屏、生命周期、本机 IP |
+| `app/src/com/laohehehe/screenhud/HudView.java` | 单个 Canvas 自绘全部界面与动画 |
+| `app/src/com/laohehehe/screenhud/TelemetryServer.java` | TCP 9000 监听、按行读取、NDJSON 解析 |
+| `app/src/com/laohehehe/screenhud/Frame.java` | 一帧数据结构 |
+| `app/AndroidManifest.xml`、`app/res/` | 清单、主题、图标 |
+| `build.ps1` | 无 Gradle 构建：aapt2 → javac → d8 → zipalign → apksigner |
+| `deploy.ps1` | adb 连接设备、安装并启动 |
+| `tools/replay_frames.py` | 回放抓取到的 NDJSON 帧（测试接收端） |
+| `tools/make_icons.py` | 用 Pillow 生成启动图标 |
+| `keystore/screenhud-debug.jks` | 调试签名密钥（别名 `screenhud`，口令 `android`；仅供本地安装，不是发布证书） |
+| `design/` | 横屏 UI 设计稿（HTML、预览图、示例帧与封面） |
+| `docs/` | 真机截图（等待页、仪表盘） |
+| `dist/ScreenHUD-android.apk` | 构建产物（不入库） |
+
+## 构建环境
+
+不需要 Android Studio / Gradle，只需要：
+
+1. **JDK**（javac / keytool / java）：本机 `此处为敏感内容,已省略`。
+2. **Android SDK**（本机放在 `此处为敏感内容,已省略`，可用 `-Sdk` 或 `ANDROID_HOME` 覆盖）：
+   - `platforms/android-30/android.jar`
+   - `build-tools/35.0.0`（aapt2、d8、zipalign、apksigner）
+
+两点实测结论：
+
+- **为什么不用 build-tools 30.0.3**：它的 d8 在本机 JDK 22 下内部崩溃（JDK 8 重试同样失败），35.0.0 的 d8 正常。
+- **为什么在临时目录构建**：aapt2（30.0.3 与 35.0.0 均实测）无法打开非 ASCII 路径，而本仓库位于中文路径下。`build.ps1` 会把 `app/` 镜像到 `%TEMP%\screenhud-android-work` 编译、签名，再把 APK 复制回 `dist/`。
+
+安装 SDK 的方式（无需 sdkmanager）：从 <https://dl.google.com/android/repository/repository2-3.xml> 查 `platforms;android-30`、`build-tools;35.0.0` 的 Windows 包 URL，下载解压成上面的目录结构（本机已装好）。
+
+## 构建与部署
+
+```powershell
+pwsh -File 安卓端\build.ps1        # 产物：安卓端\dist\ScreenHUD-android.apk
+pwsh -File 安卓端\deploy.ps1       # 安装 + 启动（默认 adb 序列号 192.168.31.10:42000）
+pwsh -File 安卓端\deploy.ps1 -Build -Serial 192.168.31.10:42000
+```
+
+`build.ps1` 步骤：`aapt2 compile/link`（清单 + 资源 → 带资源 APK）→ `javac`（`-source 8 -target 8`，classpath 加 `core-lambda-stubs.jar`）→ `d8`（dex）→ 把 `classes.dex` 写入 APK → `zipalign` → `apksigner sign/verify`（`minSdk 30` 下只生成 v3 签名，Android 11 验证通过）。APK 约 0.1 MB，`minSdk 30 / targetSdk 30`。
+
+## 测试
+
+```powershell
+# 回放抓取到的真实帧（即 Windows 发送端输出的 NDJSON 文件），每秒一帧
+python 安卓端\tools\replay_frames.py --host 192.168.31.10 --port 9000 ^
+  --frames Windows端\test-output\frames.ndjson --loop
+```
+
+2026-12-18 在真机（此处为敏感内容,已省略，此处为敏感内容,已省略 Android 11，2340×1080 @480dpi）上实测：
+
+- `deploy.ps1` 通过 adb（`192.168.31.10:42000`）安装并启动；等待页显示 `192.168.31.10:9000`。
+- 回放 124 帧真实采集数据：仪表盘正常；封面、曲名、进度、CPU/GPU/内存/温度/每核均显示正确，数值平滑过渡。
+- 系统息屏超时 30 秒、`stay_on_while_plugged_in=0` 时，应用在前台超过 2 分钟屏幕仍亮；`dumpsys window` 显示 `fl=KEEP_SCREEN_ON`、`vsysui=… HIDE_NAVIGATION FULLSCREEN … IMMERSIVE_STICKY`，状态栏/导航栏 insets `mVisible=false`，窗口 2340×1080。
+- 边界帧（无 GPU、无 SMTC、无 CPU 温度）：显示“未检测到”“暂无播放”“—”，logcat 无崩溃。
+- 停止回放：状态点变灰（`#64748B`），保留最后一帧，播放进度冻结；重新回放后自动恢复。
+- 重绘节流：数值过渡约 20fps、静止 2fps、等待页 10fps；背景与卡片各缓存为一张位图，仅首帧后每帧重绘数值/文字/柱条。真机 `top` 实测应用 CPU 约 14%（此前 60fps 连续重绘约 48%）。
+
+**未验证**：与真实 Windows 发送端程序直接端到端（本次用其采集到的真实帧回放验证协议）；其他分辨率/核数设备（界面按 2340×1080 逻辑坐标等比缩放，仅本机实测）。
+
+## 设备连接信息
+
+见 `此处为敏感内容,已省略`：
+
+- ADB：`adb connect 192.168.31.10:42000`（`persist.adb.tcp.port=42000`，重启保留）
+- SSH：`ssh -i .ssh\此处为敏感内容,已省略 -p 2222 root@192.168.31.10`
+- 设备档案：同目录 `此处为敏感内容,已省略`
