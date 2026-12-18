@@ -8,7 +8,7 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 - **NDJSON**：每帧是一条 UTF-8 JSON 对象，紧凑单行，以换行符 \n 结束。
 - 发送节拍：**每秒一帧**（PeriodicTimer 1 s）。
 - 无握手、无鉴权、无应答；接收端只需按 \n 切分并逐行解码 UTF-8 JSON。
-- 每帧带 256px 缩略封面（base64），单行可能达到数十 KB；接收端建议按 256 KB 以上的缓冲读取，或按行累积后再解析。
+- 每帧带最长边 ≤128px 的缩略封面（base64），单行可达数十 KB；接收端建议按 256 KB 以上的缓冲读取，或按行累积后再解析。
 - Windows 端断线后约 1.5 秒自动重连；未连接期间的帧直接丢弃（序号仍递增）。
 
 ## 顶层字段
@@ -35,7 +35,7 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 | logicalCores | number | 逻辑处理器数 |
 | usagePercent | number | 总使用率 0–100，保留 1 位小数 |
 | perCorePercent | array<number> | 每个逻辑处理器使用率，长度 = logicalCores |
-| frequencyMhz | number | 所有处理器的当前平均频率（MHz）；读取失败时为 0 |
+| frequencyMhz | number | 所有处理器的当前平均频率（MHz），由 PDH「% Processor Performance」× 标称频率计算（随负载变化）；读取失败时为 0 |
 | temperatureC | number \| null | CPU 温度（CPU Package 优先，其次 Core Max），读取不到时为 null |
 
 ### memory
@@ -79,8 +79,8 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | mime | string | 固定为 "image/jpeg" |
-| width | number | 缩略图宽（最长边 ≤ 256） |
-| height | number | 缩略图高（最长边 ≤ 256） |
+| width | number | 缩略图宽（最长边 ≤ 128） |
+| height | number | 缩略图高（最长边 ≤ 128） |
 | hash | string | JPEG 字节的 SHA-256 前 16 个十六进制字符，便于接收端去重 |
 | base64 | string | JPEG 缩略图的 base64；每帧都会带上当前封面（发送端按曲目缓存） |
 
@@ -99,7 +99,7 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
     "logicalCores": 16,
     "usagePercent": 12.3,
     "perCorePercent": [2.1, 10.4, 37.5, 0.0],
-    "frequencyMhz": 2250,
+    "frequencyMhz": 3420,
     "temperatureC": 62
   },
   "memory": {
@@ -130,8 +130,8 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
     "durationMs": 234000,
     "thumbnail": {
       "mime": "image/jpeg",
-      "width": 256,
-      "height": 256,
+      "width": 128,
+      "height": 128,
       "hash": "9F2C4A1B7D0E5C33",
       "base64": "/9j/4AAQSkZJRgABAQ..."
     },
@@ -157,6 +157,6 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 
 ## 采集说明
 
-- CPU 总使用率来自 GetSystemTimes，每逻辑处理器使用率来自 NtQuerySystemInformation(SystemProcessorPerformanceInformation)，频率来自 CallNtPowerInformation(ProcessorInformation)。
+- CPU 总使用率来自 GetSystemTimes，每逻辑处理器使用率来自 NtQuerySystemInformation(SystemProcessorPerformanceInformation)。频率由 PDH 计数器计算：\Processor Information(_Total)\% Processor Performance × \Processor Information(_Total)\Processor Frequency ÷ 100（本机 CallNtPowerInformation 只返回标称频率 2250 MHz，仅作失败回退）。
 - 温度、GPU 负载、显存来自 LibreHardwareMonitorLib（0.9.6）：CPU 温度与部分 GPU 传感器通常需要以管理员身份运行；非管理员时这些字段为 null 或空数组，warnings 中会给出提示，程序其余功能不受影响。
 - SMTC 使用 Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager，读取系统当前媒体会话（播放器需支持 SMTC）。

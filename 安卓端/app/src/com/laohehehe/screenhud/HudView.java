@@ -41,6 +41,7 @@ public final class HudView extends View implements Choreographer.FrameCallback {
     private static final int C_DIM_DOT = 0xFF64748B;
     private static final int C_COVER_BG = 0xFF0F141A;
     private static final int C_ARTIST = 0xFFC3CEDB;
+    private static final long DISCONNECT_RESET_MS = 10_000L;
 
     private static final String[] WEEKDAYS = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
 
@@ -68,9 +69,6 @@ public final class HudView extends View implements Choreographer.FrameCallback {
     private final TextPaint pClock;
     private final TextPaint pDate;
     private final TextPaint pSource;
-    private final TextPaint pAddrLabel;
-    private final TextPaint pAddr;
-    private final TextPaint pAddrPort;
     private final TextPaint pMeta;
     private final TextPaint pMetaDim;
     private final TextPaint pWaitEyebrow;
@@ -158,10 +156,6 @@ public final class HudView extends View implements Choreographer.FrameCallback {
         pDate.setLetterSpacing(0.04f);
         pSource = textPaint("sans-serif-medium", Typeface.NORMAL, 30f, C_INK2);
         pSource.setLetterSpacing(0.2f);
-        pAddrLabel = textPaint("sans-serif", Typeface.NORMAL, 25f, C_INK3);
-        pAddrLabel.setLetterSpacing(0.18f);
-        pAddr = textPaint("sans-serif", Typeface.NORMAL, 36f, 0xFFC2CCD8);
-        pAddrPort = textPaint("sans-serif", Typeface.NORMAL, 36f, C_INK3);
         pMeta = textPaint("sans-serif", Typeface.NORMAL, 26f, C_INK2);
         pMetaDim = textPaint("sans-serif", Typeface.NORMAL, 26f, C_INK3);
         pWaitEyebrow = textPaint("sans-serif-medium", Typeface.NORMAL, 28f, C_INK3);
@@ -320,15 +314,33 @@ public final class HudView extends View implements Choreographer.FrameCallback {
         int n = Math.min(animCores.length, targetCores.length);
         for (int i = 0; i < n; i++) animCores[i] += (targetCores[i] - animCores[i]) * k;
 
+        // No frames for 10s: leave the dashboard and go back to the waiting screen. The TCP
+        // listener keeps running, so the next frame shows the dashboard again automatically.
+        if (hasFrame && SystemClock.elapsedRealtime() - lastFrameElapsedMs > DISCONNECT_RESET_MS) {
+            resetToWaiting();
+        }
+
         // Throttle redraws: 20fps while values are settling (under a second after each frame),
-        // 2fps while the dashboard is idle, 10fps for the waiting-screen pulse.
+        // 4fps while the dashboard is idle (so the clock seconds tick), 10fps for the waiting pulse.
         boolean settling = isSettling();
-        long intervalNanos = !hasFrame ? 100_000_000L : (settling ? 50_000_000L : 500_000_000L);
+        long intervalNanos = !hasFrame ? 100_000_000L : (settling ? 50_000_000L : 250_000_000L);
         if (now - lastDrawNanos >= intervalNanos) {
             lastDrawNanos = now;
             invalidate();
         }
         Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    private void resetToWaiting() {
+        hasFrame = false;
+        frame = null;
+        animReady = false;
+        if (coverBitmap != null) coverBitmap.recycle();
+        coverBitmap = null;
+        coverHash = null;
+        errorMessage = null;
+        lastDrawNanos = 0L;
+        invalidate();
     }
 
     private boolean isSettling() {
@@ -457,15 +469,19 @@ public final class HudView extends View implements Choreographer.FrameCallback {
         drawText(c, pSource, host, 102f, 118f);
 
         Calendar cal = Calendar.getInstance();
-        String clock = two(cal.get(Calendar.HOUR_OF_DAY)) + ":" + two(cal.get(Calendar.MINUTE));
+        String clock = two(cal.get(Calendar.HOUR_OF_DAY)) + ":" + two(cal.get(Calendar.MINUTE)) + ":"
+                + two(cal.get(Calendar.SECOND));
+        // HH:mm:ss no longer fits at 172px inside the left column: shrink it to fit the width.
+        pClock.setTextSize(172f);
+        float clockWidth = pClock.measureText(clock);
+        float maxClockWidth = 516f;
+        if (clockWidth > maxClockWidth) {
+            pClock.setTextSize(172f * maxClockWidth / clockWidth);
+        }
         drawText(c, pClock, clock, 72f, 322f);
         String date = (cal.get(Calendar.MONTH) + 1) + "月" + cal.get(Calendar.DAY_OF_MONTH) + "日 "
                 + WEEKDAYS[cal.get(Calendar.DAY_OF_WEEK) - 1];
         drawText(c, pDate, date, 72f, 400f);
-
-        drawText(c, pAddrLabel, "接收地址", 72f, 934f);
-        drawText(c, pAddr, deviceIp, 72f, 989f);
-        drawText(c, pAddrPort, ":" + port, 72f + pAddr.measureText(deviceIp), 989f);
     }
 
     private void drawCpuCard(Canvas c, Frame f) {
