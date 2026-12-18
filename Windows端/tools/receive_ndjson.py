@@ -14,7 +14,11 @@ import base64
 import json
 import os
 import socket
+import sys
 import time
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 def ts() -> str:
@@ -61,7 +65,7 @@ def summarize(obj: dict) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="ScreenHUD NDJSON test receiver")
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9000)
     parser.add_argument("--save-covers", default=None, help="save thumbnails into this directory")
     parser.add_argument("--raw", default=None, help="append raw JSON lines to this file")

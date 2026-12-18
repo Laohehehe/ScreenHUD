@@ -42,6 +42,8 @@ python Windows端\tools\receive_ndjson.py --port 9000 --save-covers Windows端\t
 
 然后在程序里把地址设为 127.0.0.1、端口 9000，点击「开始发送」。接收端会打印每帧摘要与帧间隔（dt≈1.000s）。
 
+接收端默认只监听本机回环地址（127.0.0.1），不会触发 Windows 防火墙弹窗；如需让局域网其他设备连接，加 --host 0.0.0.0（首次会弹防火墙授权）。
+
 ## 设置与日志
 
 - 设置：%LOCALAPPDATA%\ScreenHUD\settings.json

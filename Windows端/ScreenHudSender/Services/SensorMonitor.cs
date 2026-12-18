@@ -224,6 +224,7 @@ public sealed class SensorMonitor : IDisposable
         "Security" => "Security",
         "Overlay" => "Overlay",
         "VR" => "VR",
+        _ when raw.StartsWith("Security", StringComparison.Ordinal) => "Security",
         _ when raw.StartsWith("Optical Flow", StringComparison.Ordinal) => "OpticalFlow",
         _ => raw.Replace(" ", string.Empty),
     };
