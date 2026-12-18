@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "type": "telemetry",
+  "seq": 8,
+  "timestampMs": 1797602497155,
+  "hostname": "LAOHELAPTOP",
+  "cpu": {
+    "name": "13th Gen Intel(R) Core(TM) i5-13500H",
+    "physicalCores": 12,
+    "logicalCores": 16,
+    "usagePercent": 60,
+    "perCorePercent": [
+      76.6,
+      53.1,
+      57.8,
+      67.2,
+      65.6,
+      68.8,
+      59.4,
+      70.3,
+      48.4,
+      56.2,
+      65.6,
+      59.4,
+      51.6,
+      50,
+      53.1,
+      56.2
+    ],
+    "frequencyMhz": 2250,
+    "temperatureC": 85
+  },
+  "memory": {
+    "totalBytes": 16961822720,
+    "usedBytes": 15572422656,
+    "availableBytes": 1389400064,
+    "usagePercent": 91.8
+  },
+  "gpus": [
+    {
+      "name": "NVIDIA GeForce RTX 4050 Laptop GPU",
+      "vendor": "NVIDIA",
+      "usagePercent": 34,
+      "temperatureC": 47,
+      "vramTotalBytes": 6439305216,
+      "vramUsedBytes": 2999975936,
+      "engines": {
+        "3D": 16.8,
+        "Overlay": 0,
+        "VideoDecode": 28.8,
+        "Copy": 0.8,
+        "Security": 0,
+        "VideoEncode": 0,
+        "OpticalFlow": 0,
+        "VR": 0
+      }
+    }
+  ],
+  "smtc": {
+    "available": true,
+    "sourceApp": "此处为敏感内容,已省略",
+    "title": "Normal No More",
+    "artist": "TYSM",
+    "album": "Normal No More",
+    "playbackStatus": "Playing",
+    "positionMs": 82948,
+    "durationMs": 199579,
+    "thumbnail": {
+      "mime": "image/jpeg",
+      "width": 256,
+      "height": 256,
+      "hash": "06A449C09C38935E",
+      "base64": ""
+    },
+    "error": null
+  },
+  "warnings": []
+}

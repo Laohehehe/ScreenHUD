@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScreenHUD 安卓端 · 横屏设计稿</title>
+<style>
+  :root {
+    --ink: #f5f8fb;
+    --ink-2: #aab7c7;
+    --ink-3: #738091;
+    --line: rgba(255,255,255,.065);
+    --accent: #5eead4;
+    --accent-deep: #2dd4bf;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #030405; overflow: hidden; }
+  body { font-family: "Segoe UI", "Noto Sans SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; color: var(--ink); }
+  #viewport { position: fixed; inset: 0; }
+  #stage {
+    position: absolute; left: 50%; top: 50%;
+    width: 2340px; height: 1080px; overflow: hidden; transform-origin: center center;
+    background:
+      radial-gradient(1250px 900px at 8% -15%, rgba(45,212,191,.17), transparent 62%),
+      radial-gradient(1100px 780px at 98% -5%, rgba(96,165,250,.12), transparent 58%),
+      radial-gradient(1300px 900px at 55% 125%, rgba(99,102,241,.10), transparent 62%),
+      #06080b;
+  }
+  #stage::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(closest-side at 50% 50%, transparent 62%, rgba(0,0,0,.32));
+  }
+  .app { position: absolute; inset: 0; padding: 72px; display: grid; grid-template-columns: 500px 1fr 700px; gap: 48px; }
+
+  /* ---------- left: clock & source ---------- */
+  .left { display: flex; flex-direction: column; min-width: 0; padding: 14px 0 10px; }
+  .source { display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 600; letter-spacing: .2em; color: var(--ink-2); white-space: nowrap; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 6px rgba(94,234,212,.10), 0 0 22px rgba(94,234,212,.75); flex: none; }
+  .clock { margin-top: 44px; font-family: "Segoe UI", Roboto, sans-serif; font-weight: 200; font-size: 172px; line-height: .92; letter-spacing: -.025em; color: #fff; font-variant-numeric: tabular-nums; }
+  .date { margin-top: 24px; font-size: 40px; color: var(--ink-2); letter-spacing: .04em; }
+  .left-foot { margin-top: auto; }
+  .addr-label { font-size: 25px; color: var(--ink-3); letter-spacing: .18em; margin-bottom: 12px; }
+  .addr { font-size: 36px; color: #c2ccd8; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .addr span { color: var(--ink-3); }
+
+  /* ---------- cards ---------- */
+  .card {
+    position: relative; border-radius: 48px; border: 1px solid var(--line);
+    background: linear-gradient(155deg, rgba(255,255,255,.06), rgba(255,255,255,.024) 55%, rgba(255,255,255,.014));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.065);
+    overflow: hidden;
+  }
+  .center { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+  .row2 { display: flex; gap: 24px; height: 348px; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; }
+  .eyebrow { font-size: 28px; font-weight: 600; letter-spacing: .14em; color: var(--ink-2); white-space: nowrap; }
+  .sub, .cpu-name { font-size: 26px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .cpu-name { max-width: 72%; text-align: right; }
+
+  .big { font-family: "Segoe UI", Roboto, sans-serif; font-weight: 200; font-size: 200px; line-height: .86; letter-spacing: -.03em; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .big .unit { font-size: .3em; font-weight: 300; letter-spacing: 0; color: var(--ink-2); margin-left: .1em; }
+  .big.mid { font-size: 116px; line-height: .9; }
+
+  .cpu { flex: 1; padding: 40px 48px 42px; display: flex; flex-direction: column; }
+  .cpu-main { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 26px; }
+  .cpu-stats { display: flex; flex-direction: column; gap: 16px; align-items: flex-end; padding-bottom: 8px; }
+  .stat { display: flex; align-items: baseline; gap: 18px; white-space: nowrap; }
+  .stat-label { font-size: 26px; color: var(--ink-3); letter-spacing: .12em; }
+  .stat-value { font-size: 44px; color: #e9eff6; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .stat-value b { font-weight: 500; }
+  .stat-value.hot b, .stat-value.hot { color: var(--warn); }
+
+  .cores { display: flex; align-items: flex-end; gap: 12px; height: 190px; margin-top: auto; }
+  .core { flex: 1; height: 100%; border-radius: 10px; background: rgba(255,255,255,.045); display: flex; align-items: flex-end; overflow: hidden; }
+  .core i { display: block; width: 100%; border-radius: 9px 9px 4px 4px; background: linear-gradient(180deg, #8cf5e7 0%, var(--accent-deep) 62%, rgba(45,212,191,.42) 100%); transition: height .5s cubic-bezier(.2,.8,.2,1); }
+
+  .mini { flex: 1; padding: 34px 40px 36px; display: flex; flex-direction: column; min-width: 0; }
+  .mini .big { margin-top: 16px; }
+  .mini .bar { margin-top: auto; }
+  .bar { height: 10px; border-radius: 6px; background: rgba(255,255,255,.065); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #2dd4bf, #8cf5e7); transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .gpu .bar i { background: linear-gradient(90deg, #38bdf8, #7dd3fc); }
+  .gpu .meta { display: flex; justify-content: space-between; gap: 16px; margin-top: 18px; font-size: 26px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .gpu .meta .dim { color: var(--ink-3); }
+
+  /* ---------- right: now playing ---------- */
+  .right { min-width: 0; }
+  .now { height: 100%; display: flex; flex-direction: column; padding: 38px 44px 40px; }
+  .playing { display: inline-flex; align-items: center; gap: 12px; font-size: 28px; color: var(--accent); letter-spacing: .06em; white-space: nowrap; }
+  .pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 16px rgba(94,234,212,.8); display: inline-block; }
+  .pulse.off { background: var(--ink-3); box-shadow: none; }
+  .cover-wrap { margin: 26px auto 0; width: 500px; height: 500px; border-radius: 36px; overflow: hidden; flex: none; background: #0f141a; box-shadow: 0 34px 90px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.08); }
+  .cover-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .track { margin-top: 28px; min-height: 0; }
+  .track h1 { font-size: 60px; font-weight: 600; letter-spacing: -.01em; line-height: 1.16; color: #fff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .artist { margin-top: 12px; font-size: 42px; color: #c3cedb; }
+  .album { margin-top: 8px; font-size: 32px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .progress { margin-top: auto; padding-top: 14px; }
+  .progress .bar { height: 8px; }
+  .times { margin-top: 12px; display: flex; justify-content: space-between; font-size: 28px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <div class="app">
+      <aside class="left">
+        <div class="source"><i class="dot"></i><span id="host">LAOHELAPTOP</span></div>
+        <div class="clock" id="clock">22:03</div>
+        <div class="date" id="date">12月18日 周五</div>
+        <div class="left-foot">
+          <div class="addr-label">接收地址</div>
+          <div class="addr">192.168.31.10<span>:9000</span></div>
+        </div>
+      </aside>
+
+      <main class="center">
+        <section class="card cpu">
+          <header class="card-head">
+            <span class="eyebrow">CPU</span>
+            <span class="cpu-name" id="cpuName"></span>
+          </header>
+          <div class="cpu-main">
+            <div class="big"><span id="cpuPct">60</span><span class="unit">%</span></div>
+            <div class="cpu-stats">
+              <div class="stat"><span class="stat-label">频率</span><span class="stat-value"><b id="cpuFreq">2.25</b> GHz</span></div>
+              <div class="stat"><span class="stat-label">温度</span><span class="stat-value" id="cpuTempWrap"><b id="cpuTemp">85</b> °C</span></div>
+            </div>
+          </div>
+          <div class="cores" id="cores"></div>
+        </section>
+
+        <div class="row2">
+          <section class="card mini mem">
+            <header class="card-head">
+              <span class="eyebrow">内存</span>
+              <span class="sub" id="memTotal"></span>
+            </header>
+            <div class="big mid"><span id="memPct">91.8</span><span class="unit">%</span></div>
+            <div class="bar"><i id="memBar" style="width:91.8%"></i></div>
+          </section>
+          <section class="card mini gpu">
+            <header class="card-head">
+              <span class="eyebrow">GPU</span>
+              <span class="sub" id="gpuName"></span>
+            </header>
+            <div class="big mid"><span id="gpuPct">34</span><span class="unit">%</span></div>
+            <div class="bar"><i id="gpuBar" style="width:34%"></i></div>
+            <div class="meta"><span id="gpuTemp">47 °C</span><span id="gpuVram"></span></div>
+          </section>
+        </div>
+      </main>
+
+      <aside class="right">
+        <section class="card now">
+          <header class="card-head">
+            <span class="eyebrow">正在播放</span>
+            <span class="playing" id="playState"><i class="pulse"></i><span id="playText">播放中</span></span>
+          </header>
+          <div class="cover-wrap"><img id="cover" src="cover.jpg" alt=""></div>
+          <div class="track">
+            <h1 id="title"></h1>
+            <div class="artist" id="artist"></div>
+            <div class="album" id="album"></div>
+          </div>
+          <div class="progress">
+            <div class="bar"><i id="progBar" style="width:41.6%"></i></div>
+            <div class="times"><span id="pos">01:22</span><span id="dur">03:19</span></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<script>
+  var DATA = {"hostname":"LAOHELAPTOP","cpu":{"name":"13th Gen Intel(R) Core(TM) i5-13500H","physicalCores":12,"logicalCores":16,"usagePercent":60,"perCorePercent":[76.6,53.1,57.8,67.2,65.6,68.8,59.4,70.3,48.4,56.2,65.6,59.4,51.6,50,53.1,56.2],"frequencyMhz":2250,"temperatureC":85},"memory":{"totalBytes":16961822720,"usedBytes":15572422656,"availableBytes":1389400064,"usagePercent":91.8},"gpus":[{"name":"NVIDIA GeForce RTX 4050 Laptop GPU","vendor":"NVIDIA","usagePercent":34,"temperatureC":47,"vramTotalBytes":6439305216,"vramUsedBytes":2999975936,"engines":{"3D":16.8,"Overlay":0,"VideoDecode":28.8,"Copy":0.8,"Security":0,"VideoEncode":0,"OpticalFlow":0,"VR":0}}],"smtc":{"available":true,"sourceApp":"此处为敏感内容,已省略","title":"Normal No More","artist":"TYSM","album":"Normal No More","playbackStatus":"Playing","positionMs":82948,"durationMs":199579,"thumbnail":{"mime":"image/jpeg","width":256,"height":256,"hash":"06A449C09C38935E"},"error":null}};
+  var STATIC = /[?&]static=1/.test(location.search);
+  function $(id) { return document.getElementById(id); }
+  function fit() {
+    var s = Math.min(window.innerWidth / 2340, window.innerHeight / 1080);
+    var stage = $('stage');
+    stage.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  function trimName(name) {
+    return String(name || '').replace(/^NVIDIA GeForce /i, '').replace(/ Laptop GPU/i, ' Laptop').replace(/GPU$/i, '').trim();
+  }
+  function setBar(el, pct) {
+    var p = Math.max(0, Math.min(100, Number(pct) || 0));
+    el.style.width = p + '%';
+  }
+  function setCore(el, pct) {
+    var p = Math.max(2, Math.min(100, Number(pct) || 0));
+    el.style.height = p + '%';
+  }
+  function gb(bytes) { return (Number(bytes) / 1e9).toFixed(1); }
+  function fmtTime(ms) {
+    var s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    var m = Math.floor(s / 60), r = s % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
+  }
+  function clockText(d) {
+    var h = d.getHours(), m = d.getMinutes();
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+  }
+  function dateText(d) {
+    var wd = ['周日','周一','周二','周三','周四','周五','周六'];
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wd[d.getDay()];
+  }
+
+  // ----- initial static render -----
+  $('host').textContent = DATA.hostname || 'PC';
+  $('cpuName').textContent = DATA.cpu.name || '';
+  $('cpuPct').textContent = Math.round(DATA.cpu.usagePercent);
+  $('cpuFreq').textContent = (DATA.cpu.frequencyMhz / 1000).toFixed(2);
+  if (DATA.cpu.temperatureC != null) {
+    $('cpuTemp').textContent = Math.round(DATA.cpu.temperatureC);
+    if (DATA.cpu.temperatureC >= 80) $('cpuTempWrap').classList.add('hot');
+  } else {
+    $('cpuTempWrap').innerHTML = '<span style="color:var(--ink-3)">—</span>';
+  }
+  var cores = $('cores');
+  var coreEls = [];
+  DATA.cpu.perCorePercent.forEach(function (p) {
+    var c = document.createElement('div'); c.className = 'core';
+    var b = document.createElement('i'); c.appendChild(b); cores.appendChild(c);
+    coreEls.push(b); setCore(b, p);
+  });
+  $('memPct').textContent = (DATA.memory.usagePercent).toFixed(1);
+  $('memTotal').textContent = gb(DATA.memory.usedBytes) + ' / ' + gb(DATA.memory.totalBytes) + ' GB';
+  setBar($('memBar'), DATA.memory.usagePercent);
+  var gpu = (DATA.gpus && DATA.gpus.length) ? DATA.gpus[0] : null;
+  if (gpu) {
+    $('gpuName').textContent = trimName(gpu.name);
+    $('gpuPct').textContent = Math.round(gpu.usagePercent || 0);
+    setBar($('gpuBar'), gpu.usagePercent || 0);
+    $('gpuTemp').textContent = gpu.temperatureC != null ? Math.round(gpu.temperatureC) + ' °C' : '— °C';
+    $('gpuVram').innerHTML = gpu.vramTotalBytes ? '显存 <span class="dim">' + gb(gpu.vramUsedBytes) + ' / ' + gb(gpu.vramTotalBytes) + ' GB</span>' : '';
+  } else {
+    $('gpuName').textContent = '—';
+    $('gpuPct').textContent = '—';
+    $('gpuTemp').textContent = '';
+    $('gpuVram').textContent = '';
+  }
+  var smtc = DATA.smtc || {};
+  var statusText = { Playing: '播放中', Paused: '已暂停', Stopped: '已停止', Closed: '未播放', Opened: '已打开', Changing: '切换中' };
+  var playing = smtc.available && smtc.playbackStatus === 'Playing';
+  $('playText').textContent = smtc.available ? (statusText[smtc.playbackStatus] || smtc.playbackStatus || '正在播放') : '暂无播放';
+  if (!playing) $('playState').querySelector('.pulse').classList.add('off');
+  $('title').textContent = smtc.available ? (smtc.title || '未命名') : '暂无播放';
+  $('artist').textContent = smtc.available ? (smtc.artist || '') : '';
+  $('album').textContent = smtc.available ? (smtc.album || '') : '';
+  var positionMs = smtc.positionMs || 0;
+  var durationMs = smtc.durationMs || 0;
+  function renderProgress() {
+    if (!durationMs) { $('progBar').style.width = '0%'; $('pos').textContent = '00:00'; $('dur').textContent = '00:00'; return; }
+    var p = Math.max(0, Math.min(durationMs, positionMs));
+    $('progBar').style.width = (p / durationMs * 100).toFixed(2) + '%';
+    $('pos').textContent = fmtTime(p);
+    $('dur').textContent = fmtTime(durationMs);
+  }
+  renderProgress();
+
+  if (STATIC) {
+    $('clock').textContent = '22:03';
+    $('date').textContent = '12月18日 周五';
+  } else {
+    var now = new Date();
+    $('clock').textContent = clockText(now);
+    $('date').textContent = dateText(now);
+    var tick = 0;
+    setInterval(function () {
+      tick++;
+      var d = new Date();
+      $('clock').textContent = clockText(d);
+      $('date').textContent = dateText(d);
+      if (playing && durationMs) {
+        positionMs = Math.min(durationMs, positionMs + 1000);
+        renderProgress();
+      }
+      if (tick % 2 === 0) {
+        var cpu = DATA.cpu.usagePercent;
+        var cpuNext = Math.max(3, Math.min(99, cpu + (Math.random() - 0.5) * 22));
+        DATA.cpu.usagePercent = cpuNext;
+        $('cpuPct').textContent = Math.round(cpuNext);
+        DATA.cpu.perCorePercent = DATA.cpu.perCorePercent.map(function (p) {
+          var n = Math.max(2, Math.min(100, p + (Math.random() - 0.5) * 30));
+          return n;
+        });
+        DATA.cpu.perCorePercent.forEach(function (p, i) { setCore(coreEls[i], p); });
+        var mem = Math.max(10, Math.min(99, DATA.memory.usagePercent + (Math.random() - 0.5) * 1.6));
+        DATA.memory.usagePercent = mem;
+        $('memPct').textContent = mem.toFixed(1);
+        setBar($('memBar'), mem);
+        if (gpu) {
+          gpu.usagePercent = Math.max(1, Math.min(99, gpu.usagePercent + (Math.random() - 0.5) * 16));
+          $('gpuPct').textContent = Math.round(gpu.usagePercent);
+          setBar($('gpuBar'), gpu.usagePercent);
+        }
+      }
+    }, 1000);
+  }
+</script>
+</body>
+</html>
