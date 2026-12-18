@@ -68,7 +68,8 @@ python Windows端\tools\receive_ndjson.py --port 9000 --save-covers Windows端\t
 - 构建：`pwsh -File Windows端/build.ps1` 成功；`publish\ScreenHudSender.exe` 与 `ScreenHUD-26.12.19.2-setup.exe` 的 Authenticode 均为 Valid（CN=此处为敏感内容,已省略）；安装包 73,447,968 B。
 - 部署：`此处为敏感内容,已省略` 用新 publish 文件覆盖更新，安装副本与发布副本 exe 均为 26.12.19.2；已按 `--minimized` 启动并连接 `192.168.31.10:9000`。测试期间临时将 `%LOCALAPPDATA%\ScreenHUD\settings.json` 指向 `127.0.0.1:9001`，已还原为 `192.168.31.10:9000`。
 - 与安卓端（新版 APK）联调：真机实时显示歌词 artist（每秒变化）与封面；回放首帧带封面 + 后续 30 帧 `base64=""` 时封面保持，显示 `thumbnail=null` 帧时封面清空，恢复实时连接后封面重新出现（详见安卓端/README.md）。
-- 未验证：播放中自然切歌/封面变化的那一帧在新连接下传输（本轮未切歌；首帧、重连首帧与 hash 变化共用同一个 `hash != _lastSentThumbnailHash` 发送分支，代码检查通过）；未重新运行安装包安装流程（直接覆盖安装目录）；旧版 ScreenHUD-26.12.19.1-setup.exe 仍保留在 Installer\output。
+- 自然切歌实测：播放中的《青い春と西の空》结束后切到《ソラゴト》，真机标题/专辑/进度更新、封面变为新曲目图片；期间未重连（日志无新连接记录），证明在线路保持连接时，新封面 hash 触发了 `base64` 重新下发并由安卓端重新解码。相关截图存于 `Windows端/test-output/cover-throttle/`（未跟踪）。
+- 未验证：未重新运行安装包安装流程（直接覆盖安装目录）；旧版 ScreenHUD-26.12.19.1-setup.exe 仍保留在 Installer\output。
 
 ## 历史验证记录（2026-12-19，26.12.19.1，本机 Windows 11）
 
