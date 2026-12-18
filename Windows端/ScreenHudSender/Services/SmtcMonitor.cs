@@ -7,10 +7,10 @@ using Windows.Storage.Streams;
 
 namespace ScreenHudSender.Services;
 
-/// <summary>SMTC 当前媒体会话：标题、艺术家、专辑、播放状态、进度与 256px 缩略封面（JPEG base64）。</summary>
+/// <summary>SMTC 当前媒体会话：标题、艺术家、专辑、播放状态、进度与 128px 缩略封面（JPEG base64）。</summary>
 public sealed class SmtcMonitor
 {
-    private const uint ThumbnailMaxSize = 256;
+    private const uint ThumbnailMaxSize = 128;
 
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private string _lastThumbnailKey = "";

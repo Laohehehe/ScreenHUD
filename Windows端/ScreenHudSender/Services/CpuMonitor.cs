@@ -5,7 +5,7 @@ using ScreenHudSender.Models;
 namespace ScreenHudSender.Services;
 
 /// <summary>CPU 使用率（总/每逻辑处理器）、当前频率、核心数与型号。</summary>
-public sealed class CpuMonitor
+public sealed class CpuMonitor : IDisposable
 {
     private readonly int _logicalCores;
     private readonly int _physicalCores;
@@ -13,6 +13,10 @@ public sealed class CpuMonitor
     private bool _hasPreviousTimes;
     private ulong _prevIdle, _prevKernel, _prevUser;
     private Spi[]? _previousSpi;
+    private readonly object _frequencyLock = new();
+    private IntPtr _frequencyQuery;
+    private IntPtr _performanceCounter;
+    private IntPtr _nominalFrequencyCounter;
 
     public CpuMonitor()
     {
@@ -24,6 +28,7 @@ public sealed class CpuMonitor
         _physicalCores = CountPhysicalCores();
         _name = ReadName();
         Prime();
+        InitFrequencyCounters();
     }
 
     /// <summary>记录初始时间片，保证第一帧就是有效的 1 秒区间平均值。</summary>
@@ -75,7 +80,7 @@ public sealed class CpuMonitor
         }
         _previousSpi = current;
 
-        info.FrequencyMhz = QueryAverageFrequencyMhz(_logicalCores);
+        info.FrequencyMhz = QueryFrequencyMhz();
         return info;
     }
 
@@ -107,6 +112,75 @@ public sealed class CpuMonitor
         catch
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// CallNtPowerInformation(ProcessorInformation) 在本机只返回各核标称频率（P 核 2600、E 核 1900，
+    /// 平均恒为 2250 MHz），因此改由 PDH 计算：标称平均频率 ×「% Processor Performance」。
+    /// 失败时退回 CallNtPowerInformation 的平均值。
+    /// </summary>
+    private void InitFrequencyCounters()
+    {
+        lock (_frequencyLock)
+        {
+            try
+            {
+                if (Native.PdhOpenQueryW(null, IntPtr.Zero, out var query) != 0)
+                {
+                    return;
+                }
+                if (Native.PdhAddEnglishCounterW(query, @"\Processor Information(_Total)\% Processor Performance", IntPtr.Zero, out var performance) != 0 ||
+                    Native.PdhAddEnglishCounterW(query, @"\Processor Information(_Total)\Processor Frequency", IntPtr.Zero, out var nominal) != 0)
+                {
+                    Native.PdhCloseQuery(query);
+                    return;
+                }
+                // First collection establishes the baseline; Sample() collects again once a second.
+                Native.PdhCollectQueryData(query);
+                _frequencyQuery = query;
+                _performanceCounter = performance;
+                _nominalFrequencyCounter = nominal;
+            }
+            catch
+            {
+                _frequencyQuery = IntPtr.Zero;
+            }
+        }
+    }
+
+    private double QueryFrequencyMhz()
+    {
+        lock (_frequencyLock)
+        {
+            if (_frequencyQuery != IntPtr.Zero && Native.PdhCollectQueryData(_frequencyQuery) == 0)
+            {
+                var hasPerformance = Native.PdhGetFormattedCounterValue(_performanceCounter, Native.PdhFmtDouble, out _, out var performance) == 0
+                    && performance.Status == 0;
+                var hasNominal = Native.PdhGetFormattedCounterValue(_nominalFrequencyCounter, Native.PdhFmtDouble, out _, out var nominal) == 0
+                    && nominal.Status == 0;
+                if (hasPerformance && hasNominal)
+                {
+                    var mhz = nominal.Value * performance.Value / 100.0;
+                    if (mhz >= 100 && mhz <= 30000)
+                    {
+                        return Math.Round(mhz, 0);
+                    }
+                }
+            }
+        }
+        return QueryAverageFrequencyMhz(_logicalCores);
+    }
+
+    public void Dispose()
+    {
+        lock (_frequencyLock)
+        {
+            if (_frequencyQuery != IntPtr.Zero)
+            {
+                Native.PdhCloseQuery(_frequencyQuery);
+                _frequencyQuery = IntPtr.Zero;
+            }
         }
     }
 
@@ -223,6 +297,13 @@ public sealed class CpuMonitor
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct PdhCounterValue
+    {
+        public uint Status;
+        public double Value;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct FileTime
     {
         public uint Low, High;
@@ -245,5 +326,22 @@ public sealed class CpuMonitor
 
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool GetLogicalProcessorInformationEx(int relationshipType, IntPtr buffer, ref uint returnedLength);
+
+        public const uint PdhFmtDouble = 0x00000200;
+
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
+        public static extern uint PdhOpenQueryW(string? dataSource, IntPtr userData, out IntPtr query);
+
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
+        public static extern uint PdhAddEnglishCounterW(IntPtr query, string fullCounterPath, IntPtr userData, out IntPtr counter);
+
+        [DllImport("pdh.dll")]
+        public static extern uint PdhCollectQueryData(IntPtr query);
+
+        [DllImport("pdh.dll")]
+        public static extern uint PdhGetFormattedCounterValue(IntPtr counter, uint format, out uint type, out PdhCounterValue value);
+
+        [DllImport("pdh.dll")]
+        public static extern uint PdhCloseQuery(IntPtr query);
     }
 }

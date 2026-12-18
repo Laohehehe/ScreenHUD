@@ -4,7 +4,7 @@ WinUI 3 + C#（.NET 10）桌面程序：每秒采集一次系统状态与 SMTC �
 
 ## 功能
 
-- **每秒一帧**：CPU 总/每逻辑处理器使用率、平均频率、CPU 温度、内存用量、GPU 型号/使用率/显存/温度（含 D3D 引擎占用）、SMTC（标题/艺术家/专辑/播放状态/进度/时长/来源应用 + 256px 缩略封面）。
+- **每秒一帧**：CPU 总/每逻辑处理器使用率、当前平均频率（PDH「% Processor Performance」× 标称频率，随负载变化）、CPU 温度、内存用量、GPU 型号/使用率/显存/温度（含 D3D 引擎占用）、SMTC（标题/艺术家/专辑/播放状态/进度/时长/来源应用 + 128px 缩略封面）。
 - **接收端可设置**：IP/主机名 + 端口（默认 9000），保存到 %LOCALAPPDATA%\ScreenHUD\settings.json，重启后保留。
 - **发送控制**：开始发送 / 停止；连接状态、已发送帧数、丢弃帧数；断线约 1.5 秒自动重连。
 - **实时预览**：界面每秒刷新 CPU、内存、GPU、SMTC 与封面。
@@ -25,7 +25,7 @@ pwsh -File Windows端\build.ps1
 ~~~
 
 - 发布目录：Windows端\publish\（自包含 win-x64，unpackaged WinUI 3）
-- 安装包：Windows端\Installer\output\ScreenHUD-26.12.18.2-setup.exe
+- 安装包：Windows端\Installer\output\ScreenHUD-26.12.19.1-setup.exe
 - 仅发布不打包：pwsh -File Windows端\build.ps1 -SkipInstaller
 - 跳过签名（仅开发调试）：pwsh -File Windows端\build.ps1 -SkipSigning
 
@@ -61,7 +61,17 @@ python Windows端\tools\receive_ndjson.py --port 9000 --save-covers Windows端\t
 - 开机自启：任务计划程序中的 ScreenHUD 任务（登录触发，最高权限，运行 "<exe>" --minimized）；旧版 HKCU Run 值会自动迁移/清理。
 - 安装新版或移动 exe 后：任务计划里的路径不会自动更新，在程序里把「开机自启」关掉再打开一次即可指向当前 exe。
 
-## 验证记录（2026-12-18，本机 Windows 11）
+## 验证记录（2026-12-19，26.12.19.1，本机 Windows 11）
+
+- 修复 CPU 频率恒为 2.25 GHz：`CpuMonitor` 改用 PDH 英文计数器 `\Processor Information(_Total)\% Processor Performance` × `\Processor Information(_Total)\Processor Frequency` ÷ 100（标称 2250 MHz × ~150% ≈ 3.3–3.4 GHz）；PDH 失败时回退旧的 CallNtPowerInformation 平均值，CpuMonitor/TelemetryCollector 实现了 IDisposable 释放查询句柄。
+- 频率实测：新版发送端连本机临时接收端（端口 9001）11 帧，`frequencyMhz` = 3186/3251/3316/3326/3327/3332/3339/3349/3381/3405/3423（11 个不同值，旧版恒为 2250）；`warnings` 全为 0；带封面的单帧约 9.7 KB。
+- SMTC 缩略图 `ThumbnailMaxSize` 256 → 128：临时接收端 11 帧 thumbnail 均为 128×128（保存的 JPEG 亦为 128×128）。
+- 构建：`pwsh -File Windows端\build.ps1` 成功；publish\ScreenHudSender.exe 与 ScreenHUD-26.12.19.1-setup.exe 的 Authenticode 均为 Valid（CN=此处为敏感内容,已省略）；安装包 73,448,808 B。
+- 安装目录 `此处为敏感内容,已省略` 用新 publish 文件覆盖更新，安装副本与发布副本 exe 均为 26.12.19.1；用 `--minimized` 启动后自动连接 192.168.31.10:9000 发送。
+- 与安卓端真实联调（安卓端 2026-12-19 版）：真机显示 3.35 GHz → 3.32 GHz（随帧变化）、时钟含秒、左下角无接收地址；停止 Windows 发送端超过 10 秒后安卓回到“等待电脑连接”，重新启动发送端后自动恢复仪表盘。
+- 本轮未重新运行安装包安装流程（已直接更新安装目录）；旧版 ScreenHUD-26.12.18.2-setup.exe 仍保留在 Installer\output。
+
+## 历史验证记录（2026-12-18，26.12.18.2，本机 Windows 11）
 
 已实测通过：
 

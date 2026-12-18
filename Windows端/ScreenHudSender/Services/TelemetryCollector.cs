@@ -107,5 +107,9 @@ public sealed class TelemetryCollector : IDisposable
         return payload;
     }
 
-    public void Dispose() => _sensors.Dispose();
+    public void Dispose()
+    {
+        _cpu.Dispose();
+        _sensors.Dispose();
+    }
 }

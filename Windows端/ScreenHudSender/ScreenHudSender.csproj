@@ -9,9 +9,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
 
-    <Version>26.12.18.2</Version>
-    <AssemblyVersion>26.12.18.2</AssemblyVersion>
-    <FileVersion>26.12.18.2</FileVersion>
+    <Version>26.12.19.1</Version>
+    <AssemblyVersion>26.12.19.1</AssemblyVersion>
+    <FileVersion>26.12.19.1</FileVersion>
     <Product>ScreenHUD 发送端</Product>
     <Company>此处为敏感内容,已省略</Company>
     <Description>ScreenHUD Windows 端：每秒采集系统状态与 SMTC 并发送到显示端</Description>
