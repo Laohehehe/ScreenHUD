@@ -150,6 +150,11 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 3. 缩略封面可比较 hash 决定是否重新解码图片。
 4. 建议处理 \n 之外的空行（忽略）和超长行（限制上限防止内存问题）。
 
+## 本地 / Windows 接收端的注意事项
+
+- 若接收端也运行在 Windows（例如用本仓库的 `Windows端/tools/receive_ndjson.py` 联调），Windows 端程序是主动连接方；测试脚本默认只监听 127.0.0.1:9000，不会触发 Windows 防火墙弹窗；要允许局域网设备连入需加 `--host 0.0.0.0` 并授权防火墙。
+- 手机作为接收端时，需在手机所在网络能访问到 Windows 电脑上配置的 IP:端口（同一局域网，或做端口转发）；本协议没有鉴权，建议只在可信局域网使用。
+
 ## 采集说明
 
 - CPU 总使用率来自 GetSystemTimes，每逻辑处理器使用率来自 NtQuerySystemInformation(SystemProcessorPerformanceInformation)，频率来自 CallNtPowerInformation(ProcessorInformation)。
