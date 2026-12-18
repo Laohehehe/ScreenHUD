@@ -9,6 +9,7 @@
 param(
     [string]$Configuration = 'Release',
     [switch]$SkipInstaller,
+    [switch]$SkipSigning,
     [string]$DotnetPath = ''
 )
 
@@ -57,6 +58,13 @@ if (-not (Test-Path $exe)) {
     throw '发布目录缺少 ScreenHudSender.exe'
 }
 
+$signScript = Join-Path $root 'tools\sign.ps1'
+if (-not $SkipSigning) {
+    if (-not (Test-Path $signScript)) { throw "缺少签名脚本: $signScript" }
+    Write-Host '正在为程序 exe 自签名…'
+    & $signScript -Files $exe
+}
+
 if (-not $SkipInstaller) {
     $iscc = ''
     $isccCommand = Get-Command ISCC -ErrorAction SilentlyContinue
@@ -78,7 +86,14 @@ if (-not $SkipInstaller) {
     if ($LASTEXITCODE -ne 0) {
         throw "Inno Setup 编译失败（退出码 $LASTEXITCODE）"
     }
-    Write-Host "installer: $(Join-Path $root 'Installer\output')"
+    $setup = Get-ChildItem (Join-Path $root 'Installer\output') -Filter 'ScreenHUD-*-setup.exe' |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $setup) { throw '未找到 Inno Setup 生成的安装包。' }
+    if (-not $SkipSigning) {
+        Write-Host '正在为安装包自签名…'
+        & $signScript -Files $setup.FullName
+    }
+    Write-Host "installer: $($setup.FullName)"
 }
 
 Write-Host "publish: $publishDir"

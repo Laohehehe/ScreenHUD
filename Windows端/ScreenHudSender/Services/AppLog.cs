@@ -17,18 +17,30 @@ public static class AppLog
 
     private static void Write(string level, string message)
     {
+        var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}";
         try
         {
             lock (Gate)
             {
                 Directory.CreateDirectory(SettingsStore.DataDirectory);
-                var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}";
                 File.AppendAllText(LogPath, line, Encoding.UTF8);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // 日志失败不影响主功能
+            // 主日志写不进时，把失败原因写到临时目录，避免任务计划等环境下静默丢失日志。
+            try
+            {
+                var fallback = Path.Combine(Path.GetTempPath(), "ScreenHUD-log-fallback.log");
+                File.AppendAllText(
+                    fallback,
+                    line + $"  [AppLog write failed: {ex.GetType().Name}: {ex.Message} | path={LogPath} | dataDir={SettingsStore.DataDirectory}]" + Environment.NewLine,
+                    Encoding.UTF8);
+            }
+            catch
+            {
+                // 回退日志也失败就放弃
+            }
         }
     }
 }

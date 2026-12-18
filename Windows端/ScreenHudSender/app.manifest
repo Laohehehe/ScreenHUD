@@ -3,6 +3,15 @@
 
   <assemblyIdentity version="1.0.0.0" name="ScreenHudSender.app" />
 
+  <!-- 必须管理员权限启动：保证 CPU 温度等传感器可用（启动时由 Windows 弹出 UAC） -->
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
       <!-- Windows 10 / Windows 11 -->

@@ -9,7 +9,8 @@ WinUI 3 + C#（.NET 10）桌面程序：每秒采集一次系统状态与 SMTC �
 - **发送控制**：开始发送 / 停止；连接状态、已发送帧数、丢弃帧数；断线约 1.5 秒自动重连。
 - **实时预览**：界面每秒刷新 CPU、内存、GPU、SMTC 与封面。
 - **完整桌面体验**：关闭或最小化窗口隐藏到系统托盘（左键显示，右键菜单「显示 / 退出」）；开机自启开关（登录后以托盘形态启动并自动开始发送）；退出按钮。
-- **温度传感器**：使用 LibreHardwareMonitorLib 0.9.6。通常需要以管理员身份运行才能读取 CPU 温度；非管理员时其余数据照常发送，warnings 中给出提示。
+- **管理员权限**：程序清单声明 requireAdministrator，启动时由 Windows 弹出 UAC；无需再手动「以管理员身份运行」。开机自启改用任务计划程序（任务名 ScreenHUD，登录触发 + 最高权限），登录时不会因提权弹 UAC；旧版 HKCU Run 自启值会在启动/切换开关时自动迁移并清理。
+- **温度传感器**：使用 LibreHardwareMonitorLib 0.9.6；以管理员权限运行时可直接读取 CPU 温度；读取失败时对应字段为 null，并在 warnings 中提示。
 
 ## 数据协议
 
@@ -24,10 +25,19 @@ pwsh -File Windows端\build.ps1
 ~~~
 
 - 发布目录：Windows端\publish\（自包含 win-x64，unpackaged WinUI 3）
-- 安装包：Windows端\Installer\output\ScreenHUD-26.12.18.1-setup.exe
+- 安装包：Windows端\Installer\output\ScreenHUD-26.12.18.2-setup.exe
 - 仅发布不打包：pwsh -File Windows端\build.ps1 -SkipInstaller
+- 跳过签名（仅开发调试）：pwsh -File Windows端\build.ps1 -SkipSigning
 
 说明：csproj 里有 CopyXamlArtifactsToPublish 目标，发布后会把 *.xbf 与 ScreenHudSender.pri 补进 publish 目录（缺少它们发布会崩溃）。
+
+## 代码签名
+
+- build.ps1 默认执行签名：publish 后签 publish\ScreenHudSender.exe，Inno Setup 编译后再用 tools\sign.ps1 签安装包。
+- 复用此处为敏感内容,已省略 此处为敏感内容,已省略 的既有自签名证书：叶证书 CN=此处为敏感内容,已省略（签发者 CN=此处为敏感内容,已省略），不把 PFX / 口令复制进本仓库。
+- 口令查找顺序：-PfxPass → 环境变量 SCREENHUD_PFX_PASS → 此处为敏感内容,已省略 → Windows端\build.local.props 的 <ScreenHUDPfxPass> → 此处为敏感内容,已省略 build.local.props 的 <此处为敏感内容,已省略>。
+- sign.ps1 会把 CA 装进当前用户 Root / TrustedPublisher；若以管理员运行（本机通常如此），还会装进本机 Root / TrustedPublisher，使 UAC 显示发布者。签名用 SHA-256 + DigiCert 时间戳（失败回退无时间戳），随后 Get-AuthenticodeSignature 必须为 Valid，否则构建失败。
+- 自签名只对装过该证书的机器有效；安装时生成的卸载程序 unins000.exe 不在签名范围内。
 
 ## 运行
 
@@ -48,22 +58,26 @@ python Windows端\tools\receive_ndjson.py --port 9000 --save-covers Windows端\t
 
 - 设置：%LOCALAPPDATA%\ScreenHUD\settings.json
 - 日志：%LOCALAPPDATA%\ScreenHUD\screenhud.log（隐藏到托盘时排查问题用）
-- 开机自启注册表：HKCU\Software\Microsoft\Windows\CurrentVersion\Run 的 ScreenHUD 值（"exe" --minimized）
+- 开机自启：任务计划程序中的 ScreenHUD 任务（登录触发，最高权限，运行 "<exe>" --minimized）；旧版 HKCU Run 值会自动迁移/清理。
+- 安装新版或移动 exe 后：任务计划里的路径不会自动更新，在程序里把「开机自启」关掉再打开一次即可指向当前 exe。
 
 ## 验证记录（2026-12-18，本机 Windows 11）
 
 已实测通过：
 
-- Release 构建 0 警告 0 错误；`build.ps1` 的 publish（自包含 win-x64，376 个文件）与 Inno Setup 编译（43 秒，生成 70.03 MB 安装包）成功。
-- 开发输出与 publish 输出均可启动；界面切到「开始发送」后，接收端以 999–1001 ms 的间隔收到每帧约 37 KB 的 NDJSON；CPU 16 逻辑处理器、GPU 引擎/显存/温度、内存、SMTC 中文元数据与 256×256 JPEG 封面字段均正确。
-- 设置保存（host 改为 localhost 再改回 127.0.0.1）写入 settings.json，重启后界面自动载入；127.0.0.1 连接约 25 ms，首帧不丢。
-- 停止按钮；停掉接收端后显示「正在重连…」，重启接收端约 2 秒后自动重连并恢复发送（断线期间帧计入丢弃数）。
-- 最小化按钮、右上角关闭按钮都会隐藏窗口到托盘：进程存活、日志记录、隐藏后仍持续向接收端发送（约 1 Hz）。
-- 开机自启开关：勾选后 HKCU Run 写入 "exe" --minimized，取消后删除；--minimized 启动时无主窗口、托盘图标创建成功、自动连接并发送。
-- 底部「退出程序」按钮：停止发送并退出进程；退出后再次启动，界面显示「未开始」。
+- 构建：Release 0 警告 0 错误；build.ps1 的 publish（自包含 win-x64）与 Inno Setup 编译成功；输出 ScreenHUD-26.12.18.2-setup.exe（约 70 MB）。
+- 管理员权限：从 publish\ScreenHudSender.exe 的内嵌资源提取的清单含 requestedExecutionLevel level="requireAdministrator"。
+- 签名：publish\ScreenHudSender.exe 与安装包的 Get-AuthenticodeSignature 均为 Valid，签名者 CN=此处为敏感内容,已省略，签发者 CN=此处为敏感内容,已省略，有效期至 2100-06-17；本机已信任其 CA 与叶证书（LocalMachine / CurrentUser 的 Root、TrustedPublisher）。安装包带 DigiCert 时间戳；exe 的首次时间戳请求失败后按设计回退为无时间戳（仍 Valid）。
+- 数据链路：签名版发布 exe 启动正常；点击「开始发送」后接收端约每秒收到一帧（999–1001 ms），单帧约 37 KB；CPU 16 逻辑处理器/每核占用与频率、CPU 温度、内存、GPU 负载/显存/温度/引擎、SMTC 中文元数据与 256×256 JPEG 封面均正确；warnings 为空。
+- 设置：界面把 host 从 192.168.31.10 改为 127.0.0.1 再改回并保存到 settings.json，重启后自动载入；127.0.0.1 连接约 25 ms，首帧不丢。
+- 停止/断线重连：停止按钮正常；停掉接收端显示「正在重连…」，重启接收端约 2 秒自动恢复（断线帧计入丢弃数）。
+- 托盘隐藏：关闭/最小化按钮隐藏窗口到托盘，进程存活、继续每秒发送；退出按钮正常退出。
+- 开机自启（任务计划程序）：开关关闭会删除 ScreenHUD 任务，开启会重建；任务 XML = LogonTrigger + InteractiveToken + HighestAvailable + 当前用户 + "<exe>" --minimized；旧版 HKCU Run 值自动迁移并清理。手动 schtasks /Run 触发：进程为已提权管理员（elevated=1 / elevType=Full / appContainer=0）、Session 1、用户 此处为敏感内容,已省略、hwnd=0，并读取用户 settings.json（临时把端口改成 9001 后确实连到 9001；测后已还原 host=192.168.31.10、port=9000）。
 
-未自动化验证（如实说明）：
+未验证 / 限制（如实说明）：
 
-- 托盘图标左键恢复主窗口、右键菜单「显示 / 退出」的实际点击：本机自动化环境的任务栏不可见且 Windows computer-use MCP 关闭，无法点击；代码使用与 HeartRateMonitor 相同的 H.NotifyIcon.WinUI 2.4.1 + ContextMenuMode=SecondWindow + Click 模式，图标创建已由日志确认。
-- 安装包未实际安装到系统（只验证了编译与产物信息）；静默安装/卸载流程未运行。
-- 非管理员运行时的 CPU 温度缺失提示未单独验证（测试进程本身有管理员权限）。
+- UAC 对话框的实际点击：测试 shell 本身已是管理员，只核验了内嵌 requireAdministrator 清单；真实注销/重启后的登录触发也未执行（用同一任务手动触发验证了提权、隐藏启动与自动发送）。
+- 托盘图标左键恢复主窗口、右键菜单点击未能自动化（本机任务栏不可见、Windows computer-use MCP 关闭）；托盘图标创建日志正常，菜单沿用与 HeartRateMonitor 相同的 H.NotifyIcon.WinUI 2.4.1 + ContextMenuMode=SecondWindow 模式。
+- 安装包未实际安装/卸载；unins000.exe 由安装时生成，未签名。
+- 任务计划触发的实例在本测试环境中对用户目录（Temp / AppData / 用户主目录）的写入会被系统拒绝（UnauthorizedAccessException；同一任务下直接运行 cmd 可写、可见启动可写，原因未定位；进程令牌确为已提权管理员，读取设置与 TCP 发送正常）。因此任务启动时的日志写入未生效，也未验证。
+- 自签名证书只对安装过该证书的机器有效；本机已安装信任。

@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
         HostBox.Text = _settings.Host;
         PortBox.Value = _settings.Port;
 
+        AutoStartManager.MigrateLegacyIfNeeded();
         _initializingAutoStart = true;
         AutoStartCheck.IsChecked = AutoStartManager.IsEnabled();
         _initializingAutoStart = false;
@@ -504,7 +505,7 @@ public sealed partial class MainWindow : Window
             GpuNameText.Text = "未检测到 GPU 传感器";
             GpuUsageText.Text = "—";
             GpuBar.Value = 0;
-            GpuDetailText.Text = "以管理员身份运行可启用更多传感器";
+            GpuDetailText.Text = "传感器暂不可用";
         }
         else
         {

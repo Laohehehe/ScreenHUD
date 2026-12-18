@@ -16,6 +16,11 @@ test-output/
 __pycache__/
 *.pyc
 
+# Signing secrets (never commit)
+*.pfx
+*.cer
+build.local.props
+
 # OS
 Thumbs.db
 Desktop.ini

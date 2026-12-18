@@ -76,7 +76,7 @@ public sealed class TelemetryCollector : IDisposable
                 .ToList();
             if (snapshot.CpuTemperatureC is null)
             {
-                payload.Warnings.Add("未读取到 CPU 温度（以管理员身份运行可启用）");
+                payload.Warnings.Add("未读取到 CPU 温度（传感器暂不可用）");
             }
             if (snapshot.Gpus.Count == 0)
             {
