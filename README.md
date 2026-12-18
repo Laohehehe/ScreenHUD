@@ -1,6 +1,6 @@
 # ScreenHUD
 
-屏幕信息显示（ScreenHUD）：Windows 端负责采集并发送电脑状态，安卓端负责显示（待定）。
+屏幕信息显示（ScreenHUD）：Windows 端负责采集并发送电脑状态，安卓端负责横屏全屏显示（Java 原生自绘，无 WebView）。
 
 ## 目录
 
@@ -9,7 +9,7 @@
 | Windows端/ScreenHudSender | Windows 信息获取端（WinUI 3 + C#，.NET 10） |
 | Windows端/Installer | Inno Setup 安装包脚本 |
 | Windows端/tools | 本地测试接收脚本（receive_ndjson.py）、签名脚本（sign.ps1） |
-| 安卓端 | 安卓信息显示端（待定） |
+| 安卓端 | 安卓信息显示端（Java 原生 Canvas 自绘；构建、部署与测试见 [安卓端/README.md](安卓端/README.md)） |
 | Protocol.md | Windows 端 → 显示端的数据协议（TCP NDJSON） |
 
 ## 功能（Windows 端）
@@ -32,6 +32,14 @@ pwsh -File Windows端\build.ps1
 产物：
 - Windows端\publish\（自包含运行目录）
 - Windows端\Installer\output\ScreenHUD-26.12.18.2-setup.exe
+
+## 安卓端（信息显示端）
+
+- 原生 Java（Android 11 / API 30），横屏锁定 2340×1080，全屏沉浸无边框，打开期间常亮（`FLAG_KEEP_SCREEN_ON`）；仅监听 TCP 9000 接收 [Protocol.md](Protocol.md) 数据。
+- 显示主机名/时钟/接收地址、CPU 总与每核使用率/频率/温度、内存、GPU 使用率/温度/显存、SMTC 封面/标题/艺术家/专辑/进度/播放状态；断线保留末帧并冻结进度。
+- 构建无需 Gradle/Android Studio：`pwsh -File 安卓端\build.ps1`（JDK + Android SDK platform android-30 + build-tools 35.0.0）；
+  安装并启动：`pwsh -File 安卓端\deploy.ps1`（默认 adb 序列号 `192.168.31.10:42000`）。
+- 产物：`安卓端\dist\ScreenHUD-android.apk`（约 0.1 MB，minSdk/targetSdk 30）。
 
 ## 本地验证
 
