@@ -15,6 +15,7 @@
 ## 功能（Windows 端）
 
 - 每秒采集一帧：CPU 总/每逻辑处理器使用率、当前平均频率（PDH 动态）、CPU 温度；内存；GPU 型号/使用率/显存/温度（含各 D3D 引擎占用）；SMTC 标题/艺术家/专辑/播放状态/进度时长/来源应用 + 128px 缩略封面。
+- SMTC 封面节流（26.12.19.2）：发送端按媒体缓存封面，歌词写入 artist 的每秒变化不会触发重发；`thumbnail.base64` 仅在封面 hash 变化或接收端重连后携带，其余帧为空字符串；安卓端缓存同 hash 的上一张封面，`thumbnail=null` 时清空。
 - 以 TCP 长连接向界面中配置的 IP/主机名与端口（默认 9000）发送 NDJSON，一行一帧，断线约 1.5 秒自动重连。
 - 界面实时预览；设置持久化；关闭/最小化到系统托盘；开机自启（任务计划程序，登录后以最高权限托盘启动并自动开始发送）；程序以管理员权限启动（UAC）。
 - 温度与 GPU 传感器来自 LibreHardwareMonitor；程序以管理员权限启动，CPU 温度可直接读取，读取失败时 warnings 中提示。
@@ -31,12 +32,12 @@ pwsh -File Windows端\build.ps1
 
 产物：
 - Windows端\publish\（自包含运行目录）
-- Windows端\Installer\output\ScreenHUD-26.12.19.1-setup.exe
+- Windows端\Installer\output\ScreenHUD-26.12.19.2-setup.exe
 
 ## 安卓端（信息显示端）
 
 - 原生 Java（Android 11 / API 30），横屏锁定 2340×1080，全屏沉浸无边框，打开期间常亮（`FLAG_KEEP_SCREEN_ON`）；仅监听 TCP 9000 接收 [Protocol.md](Protocol.md) 数据。
-- 显示主机名/时钟（含秒）/日期、CPU 总与每核使用率/动态频率/温度、内存、GPU 使用率/温度/显存、SMTC 封面/标题/艺术家/专辑/进度/播放状态；断线保留末帧并冻结进度，超过 10 秒无帧回到“等待电脑连接”页并继续监听。
+- 显示主机名/时钟（含秒）/日期、CPU 总与每核使用率/动态频率/温度、内存、GPU 使用率/温度/显存、SMTC 封面/标题/艺术家/专辑/进度/播放状态；封面按 hash 缓存，收到空 base64 时沿用上一张；断线保留末帧并冻结进度，超过 10 秒无帧回到“等待电脑连接”页并继续监听。
 - 构建无需 Gradle/Android Studio：`pwsh -File 安卓端\build.ps1`（JDK + Android SDK platform android-30 + build-tools 35.0.0）；
   安装并启动：`pwsh -File 安卓端\deploy.ps1`（默认 adb 序列号 `192.168.31.10:42000`）。
 - 产物：`安卓端\dist\ScreenHUD-android.apk`（约 0.1 MB，minSdk/targetSdk 30）。

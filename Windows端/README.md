@@ -4,7 +4,7 @@ WinUI 3 + C#（.NET 10）桌面程序：每秒采集一次系统状态与 SMTC �
 
 ## 功能
 
-- **每秒一帧**：CPU 总/每逻辑处理器使用率、当前平均频率（PDH「% Processor Performance」× 标称频率，随负载变化）、CPU 温度、内存用量、GPU 型号/使用率/显存/温度（含 D3D 引擎占用）、SMTC（标题/艺术家/专辑/播放状态/进度/时长/来源应用 + 128px 缩略封面）。
+- **每秒一帧**：CPU 总/每逻辑处理器使用率、当前平均频率（PDH「% Processor Performance」× 标称频率，随负载变化）、CPU 温度、内存用量、GPU 型号/使用率/显存/温度（含 D3D 引擎占用）、SMTC（标题/艺术家/专辑/播放状态/进度/时长/来源应用 + 128px 缩略封面）。封面按媒体缓存，歌词每秒写入 artist 不会触发重编码/重发；`thumbnail.base64` 仅在封面 hash 变化或接收端重连后的首帧携带。
 - **接收端可设置**：IP/主机名 + 端口（默认 9000），保存到 %LOCALAPPDATA%\ScreenHUD\settings.json，重启后保留。
 - **发送控制**：开始发送 / 停止；连接状态、已发送帧数、丢弃帧数；断线约 1.5 秒自动重连。
 - **实时预览**：界面每秒刷新 CPU、内存、GPU、SMTC 与封面。
@@ -25,7 +25,7 @@ pwsh -File Windows端\build.ps1
 ~~~
 
 - 发布目录：Windows端\publish\（自包含 win-x64，unpackaged WinUI 3）
-- 安装包：Windows端\Installer\output\ScreenHUD-26.12.19.1-setup.exe
+- 安装包：Windows端\Installer\output\ScreenHUD-26.12.19.2-setup.exe
 - 仅发布不打包：pwsh -File Windows端\build.ps1 -SkipInstaller
 - 跳过签名（仅开发调试）：pwsh -File Windows端\build.ps1 -SkipSigning
 
@@ -61,7 +61,16 @@ python Windows端\tools\receive_ndjson.py --port 9000 --save-covers Windows端\t
 - 开机自启：任务计划程序中的 ScreenHUD 任务（登录触发，最高权限，运行 "<exe>" --minimized）；旧版 HKCU Run 值会自动迁移/清理。
 - 安装新版或移动 exe 后：任务计划里的路径不会自动更新，在程序里把「开机自启」关掉再打开一次即可指向当前 exe。
 
-## 验证记录（2026-12-19，26.12.19.1，本机 Windows 11）
+## 验证记录（2026-12-19，26.12.19.2，本机 Windows 11）
+
+- 封面节流：`SmtcMonitor` 的封面缓存键移除 `artist`（此处为敏感内容,已省略 把歌词实时写入 artist），并加入 `TrackNumber`；`TelemetryService` 只在封面 hash 变化或接收端重连后的首帧发送 `base64`，其余帧保留 `thumbnail` 的 mime/宽高/hash 但 `base64=""`。预览仍使用完整封面。
+- 实测（publish 实例连接本机 127.0.0.1:9001 临时接收端，媒体为 此处为敏感内容,已省略 的歌词 artist）：run1 连续 16 帧，`artist` 在三句歌词间变化（「かき混ぜるみたいに」→「飛ぶ鳥の鳴き声聞こえてた」→「汗ばんだ T シャツ」→「真ん中をつまんで」），`title`/`album`/封面 hash（C3F86772897CE310）不变；仅 seq=1 的 base64=8432 字符，其余 15 帧为空；带封面帧 9455 B，无封面帧约 1027–1033 B。run2（停掉并重启接收端触发重连）：seq 从 16 跳到 20（重连期间 3 帧丢弃），首帧再次带 base64=8432，后续 7 帧为空。原始帧保存在 `Windows端/test-output/cover-throttle/`（未跟踪）。
+- 构建：`pwsh -File Windows端/build.ps1` 成功；`publish\ScreenHudSender.exe` 与 `ScreenHUD-26.12.19.2-setup.exe` 的 Authenticode 均为 Valid（CN=此处为敏感内容,已省略）；安装包 73,447,968 B。
+- 部署：`此处为敏感内容,已省略` 用新 publish 文件覆盖更新，安装副本与发布副本 exe 均为 26.12.19.2；已按 `--minimized` 启动并连接 `192.168.31.10:9000`。测试期间临时将 `%LOCALAPPDATA%\ScreenHUD\settings.json` 指向 `127.0.0.1:9001`，已还原为 `192.168.31.10:9000`。
+- 与安卓端（新版 APK）联调：真机实时显示歌词 artist（每秒变化）与封面；回放首帧带封面 + 后续 30 帧 `base64=""` 时封面保持，显示 `thumbnail=null` 帧时封面清空，恢复实时连接后封面重新出现（详见安卓端/README.md）。
+- 未验证：播放中自然切歌/封面变化的那一帧在新连接下传输（本轮未切歌；首帧、重连首帧与 hash 变化共用同一个 `hash != _lastSentThumbnailHash` 发送分支，代码检查通过）；未重新运行安装包安装流程（直接覆盖安装目录）；旧版 ScreenHUD-26.12.19.1-setup.exe 仍保留在 Installer\output。
+
+## 历史验证记录（2026-12-19，26.12.19.1，本机 Windows 11）
 
 - 修复 CPU 频率恒为 2.25 GHz：`CpuMonitor` 改用 PDH 英文计数器 `\Processor Information(_Total)\% Processor Performance` × `\Processor Information(_Total)\Processor Frequency` ÷ 100（标称 2250 MHz × ~150% ≈ 3.3–3.4 GHz）；PDH 失败时回退旧的 CallNtPowerInformation 平均值，CpuMonitor/TelemetryCollector 实现了 IDisposable 释放查询句柄。
 - 频率实测：新版发送端连本机临时接收端（端口 9001）11 帧，`frequencyMhz` = 3186/3251/3316/3326/3327/3332/3339/3349/3381/3405/3423（11 个不同值，旧版恒为 2250）；`warnings` 全为 0；带封面的单帧约 9.7 KB。

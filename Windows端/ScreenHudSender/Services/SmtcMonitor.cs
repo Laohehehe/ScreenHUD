@@ -7,7 +7,7 @@ using Windows.Storage.Streams;
 
 namespace ScreenHudSender.Services;
 
-/// <summary>SMTC 当前媒体会话：标题、艺术家、专辑、播放状态、进度与 128px 缩略封面（JPEG base64）。</summary>
+/// <summary>SMTC 当前媒体会话：标题、艺术家、专辑、播放状态、进度与 128px 缩略封面（JPEG base64；按媒体缓存，artist 歌词变化不触发重编码）。</summary>
 public sealed class SmtcMonitor
 {
     private const uint ThumbnailMaxSize = 128;
@@ -83,7 +83,9 @@ public sealed class SmtcMonitor
         SmtcInfo info,
         CancellationToken cancellationToken)
     {
-        var key = $"{info.SourceApp}\u001f{info.Title}\u001f{info.Artist}\u001f{info.Album}";
+        // Artist 不参与缓存键：部分播放器（如 此处为敏感内容,已省略 的 SMTC 歌词）会把歌词实时写入 artist，
+        // 每秒变化不应导致封面重读重编码。TrackNumber 用于区分同标题/同专辑的不同曲目。
+        var key = $"{info.SourceApp}\u001f{info.Title}\u001f{info.Album}\u001f{media.TrackNumber}";
         var reference = media.Thumbnail;
         if (reference is null)
         {

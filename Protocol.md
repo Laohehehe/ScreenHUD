@@ -8,7 +8,7 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 - **NDJSON**：每帧是一条 UTF-8 JSON 对象，紧凑单行，以换行符 \n 结束。
 - 发送节拍：**每秒一帧**（PeriodicTimer 1 s）。
 - 无握手、无鉴权、无应答；接收端只需按 \n 切分并逐行解码 UTF-8 JSON。
-- 每帧带最长边 ≤128px 的缩略封面（base64），单行可达数十 KB；接收端建议按 256 KB 以上的缓冲读取，或按行累积后再解析。
+- 每帧带最长边 ≤128px 的缩略封面元数据（含 hash）；`thumbnail.base64` 仅在封面变化或接收端（重）连后的首帧携带，其余帧为空字符串。带封面的单行可达数十 KB；接收端建议按 256 KB 以上的缓冲读取，或按行累积后再解析。
 - Windows 端断线后约 1.5 秒自动重连；未连接期间的帧直接丢弃（序号仍递增）。
 
 ## 顶层字段
@@ -71,7 +71,7 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 | playbackStatus | string \| null | Playing / Paused / Stopped / Closed / Opened / Changing |
 | positionMs | number \| null | 当前播放位置（毫秒，播放中已按已过时间估算并夹在 0–durationMs） |
 | durationMs | number \| null | 媒体时长（毫秒） |
-| thumbnail | object \| null | 缩略封面，见下 |
+| thumbnail | object \| null | 当前封面（存在时每帧给出；无封面为 null），见下 |
 | error | string \| null | SMTC 读取失败时的错误信息 |
 
 #### smtc.thumbnail
@@ -82,7 +82,9 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 | width | number | 缩略图宽（最长边 ≤ 128） |
 | height | number | 缩略图高（最长边 ≤ 128） |
 | hash | string | JPEG 字节的 SHA-256 前 16 个十六进制字符，便于接收端去重 |
-| base64 | string | JPEG 缩略图的 base64；每帧都会带上当前封面（发送端按曲目缓存） |
+| base64 | string | JPEG 缩略图的 base64；仅在封面变化或接收端（重）连后的首帧携带，其余帧为空字符串（沿用同 hash 的上一次封面） |
+
+> 发送端按媒体缓存封面，歌词等每秒变化的 `artist` 不会触发重新编码。`thumbnail` 对象存在且 `base64` 为空时，接收端应保留同 `hash` 的上一张封面；`thumbnail` 为 `null` 表示当前无封面，应清空。发送端在接收端重连后会补发完整 base64。
 
 ## 示例
 
@@ -147,7 +149,7 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 
 1. 用 Socket 连到 Windows 配置的 IP 和端口（注意不要连反；Android 端是服务端/监听端，还是由 Android 主动连接 Windows？当前协议为 Windows 主动连接到接收端，因此接收端需在手机/电脑上监听 9000 端口）。
 2. 按 \n 分行，每行用 UTF-8 解码后 JSON 解析；忽略未知字段，容忍缺失的可空字段。
-3. 缩略封面可比较 hash 决定是否重新解码图片。
+3. 缩略封面按 hash 缓存：收到空 `base64` 时沿用上一张；hash 变化且带来新 `base64` 时才重新解码；`thumbnail` 为 `null` 时清空。
 4. 建议处理 \n 之外的空行（忽略）和超长行（限制上限防止内存问题）。
 
 ## 本地 / Windows 接收端的注意事项

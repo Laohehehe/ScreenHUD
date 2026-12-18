@@ -40,7 +40,12 @@ def summarize(obj: dict) -> str:
     if smtc.get("available"):
         track = "{} - {}".format(smtc.get("title", ""), smtc.get("artist", ""))
         thumb = smtc.get("thumbnail")
-        thumb_text = "yes({}x{})".format(thumb.get("width"), thumb.get("height")) if thumb else "no"
+        if thumb:
+            # 26.12.19.2 起 base64 可能为空（沿用接收端缓存）
+            state = "new" if thumb.get("base64") else "cached"
+            thumb_text = "{}({}x{})".format(state, thumb.get("width"), thumb.get("height"))
+        else:
+            thumb_text = "no"
     else:
         track = "(no session)"
         thumb_text = "-"

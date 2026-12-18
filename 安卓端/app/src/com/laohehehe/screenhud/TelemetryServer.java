@@ -96,6 +96,7 @@ public final class TelemetryServer {
     private void readLoop(Socket socket) {
         try (InputStream in = new BufferedInputStream(socket.getInputStream(), 64 * 1024)) {
             ByteArrayOutputStream line = new ByteArrayOutputStream(64 * 1024);
+            CoverCache coverCache = new CoverCache();
             int b;
             while (running) {
                 b = in.read();
@@ -104,7 +105,7 @@ public final class TelemetryServer {
                     if (line.size() > 0) {
                         byte[] raw = line.toByteArray();
                         line.reset();
-                        handleLine(raw);
+                        handleLine(raw, coverCache);
                     }
                 } else if (b != '\r') {
                     if (line.size() >= MAX_LINE_BYTES) {
@@ -130,9 +131,9 @@ public final class TelemetryServer {
         }
     }
 
-    private void handleLine(byte[] raw) {
+    private void handleLine(byte[] raw, CoverCache coverCache) {
         try {
-            Frame frame = parse(new String(raw, StandardCharsets.UTF_8));
+            Frame frame = parse(new String(raw, StandardCharsets.UTF_8), coverCache);
             if (frame != null) listener.onFrame(frame);
         } catch (Exception e) {
             Log.w(TAG, "ignored invalid frame: " + e.getMessage());
@@ -140,6 +141,10 @@ public final class TelemetryServer {
     }
 
     static Frame parse(String line) throws JSONException {
+        return parse(line, new CoverCache());
+    }
+
+    private static Frame parse(String line, CoverCache coverCache) throws JSONException {
         JSONObject root = new JSONObject(line);
         if (!"telemetry".equals(root.optString("type"))) return null;
         Frame f = new Frame();
@@ -188,9 +193,15 @@ public final class TelemetryServer {
         }
 
         JSONObject smtc = root.optJSONObject("smtc");
-        if (smtc != null) {
+        if (smtc == null) {
+            coverCache.hash = "";
+            coverCache.bytes = null;
+        } else {
             f.smtcAvailable = smtc.optBoolean("available", false);
-            if (f.smtcAvailable) {
+            if (!f.smtcAvailable) {
+                coverCache.hash = "";
+                coverCache.bytes = null;
+            } else {
                 f.smtcTitle = optString(smtc, "title");
                 f.smtcArtist = optString(smtc, "artist");
                 f.smtcAlbum = optString(smtc, "album");
@@ -200,15 +211,27 @@ public final class TelemetryServer {
                 Long dur = optLong(smtc, "durationMs");
                 f.smtcPositionMs = pos == null ? 0L : pos;
                 f.smtcDurationMs = dur == null ? 0L : dur;
-                JSONObject thumb = smtc.optJSONObject("thumbnail");
-                if (thumb != null) {
-                    f.coverHash = thumb.optString("hash", "");
-                    String b64 = thumb.optString("base64", "");
-                    if (!b64.isEmpty()) {
-                        try {
-                            f.coverBytes = Base64.decode(b64, Base64.DEFAULT);
-                        } catch (IllegalArgumentException ignored) { }
+                // 发送端仅在有新封面时携带 base64；没有 base64 时沿用本连接缓存的上一张。
+                // 字段缺省同样沿用（向前兼容）；显式 null 表示当前曲目没有封面。
+                if (smtc.has("thumbnail")) {
+                    JSONObject thumb = smtc.optJSONObject("thumbnail");
+                    if (thumb == null) {
+                        coverCache.hash = "";
+                        coverCache.bytes = null;
+                    } else {
+                        String hash = thumb.optString("hash", "");
+                        String b64 = thumb.optString("base64", "");
+                        if (!b64.isEmpty()) {
+                            try {
+                                coverCache.bytes = Base64.decode(b64, Base64.DEFAULT);
+                                coverCache.hash = hash;
+                            } catch (IllegalArgumentException ignored) { }
+                        }
                     }
+                }
+                if (coverCache.bytes != null) {
+                    f.coverBytes = coverCache.bytes;
+                    f.coverHash = coverCache.hash;
                 }
             }
         }
@@ -230,5 +253,11 @@ public final class TelemetryServer {
     private static String optString(JSONObject o, String key) {
         if (o == null || !o.has(key) || o.isNull(key)) return null;
         return o.optString(key, null);
+    }
+
+    /** 每条接收连接独立的封面缓存：base64 省略帧沿用上一张，直到收到新封面或显式 null。 */
+    private static final class CoverCache {
+        String hash = "";
+        byte[] bytes;
     }
 }

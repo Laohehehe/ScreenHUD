@@ -1,7 +1,7 @@
 ; ============================================================================
 ; ScreenHUD Windows 端 —— Inno Setup 安装包脚本
 ;
-; 版本号规则：跟随发布日期（本次 26.12.19.1）
+; 版本号规则：跟随发布日期（本次 26.12.19.2）
 ;
 ; 编译（发布目录必须显式传入）：
 ;   ISCC.exe /DPublishDir="D:\path\to\publish" ScreenHUD.iss
@@ -10,7 +10,7 @@
 ; ============================================================================
 
 #define MyAppName "ScreenHUD 发送端"
-#define MyAppVersion "26.12.19.1"
+#define MyAppVersion "26.12.19.2"
 #define MyAppPublisher "此处为敏感内容,已省略"
 #define MyAppExeName "ScreenHudSender.exe"
 #define MyAppUrl "https://github.com/Laohehehe/ScreenHUD"

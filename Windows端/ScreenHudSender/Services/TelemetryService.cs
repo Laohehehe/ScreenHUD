@@ -7,6 +7,7 @@ namespace ScreenHudSender.Services;
 
 /// <summary>
 /// 1 秒节拍器：采集一帧 → 序列化为一行 JSON → 尝试发送；即使未连接也继续采集并上报预览。
+/// 每帧都发送 SMTC 字段；缩略封面的 base64 仅在封面 hash 变化或（重）连后发送一次，预览不受裁剪影响。
 /// </summary>
 public sealed class TelemetryService
 {
@@ -26,6 +27,7 @@ public sealed class TelemetryService
     private int _running;
     private long _sentCount;
     private long _droppedCount;
+    private string? _lastSentThumbnailHash;
 
     public bool IsRunning => Volatile.Read(ref _running) == 1;
     public string Host => _host;
@@ -53,7 +55,15 @@ public sealed class TelemetryService
         _loopTask = Task.Run(() => RunAsync(_cts.Token));
     }
 
-    private void OnSenderStateChanged(ConnectionState state, string message) => StatusChanged?.Invoke(state, message);
+    private void OnSenderStateChanged(ConnectionState state, string message)
+    {
+        if (state == ConnectionState.Connected)
+        {
+            // 新连接/重连后的接收端没有上一张封面：下一帧补发当前封面的 base64。
+            Volatile.Write(ref _lastSentThumbnailHash, null);
+        }
+        StatusChanged?.Invoke(state, message);
+    }
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -78,12 +88,24 @@ public sealed class TelemetryService
                     continue;
                 }
 
-                var line = JsonSerializer.Serialize(payload, JsonOptions) + "\n";
+                var thumbnail = payload.Smtc.Thumbnail;
+                var lastThumbnailHash = Volatile.Read(ref _lastSentThumbnailHash);
+                var sendThumbnailBytes = thumbnail is not null &&
+                    !string.Equals(thumbnail.Hash, lastThumbnailHash, StringComparison.Ordinal);
+
+                // 预览始终拿完整封面（payload）；发送副本在没有新封面时把 base64 置空，
+                // 让接收端保留同 hash 的缓存。thumbnail 的尺寸/hash 仍每帧发送。
+                var outgoing = sendThumbnailBytes || thumbnail is null
+                    ? payload
+                    : WithEmptyThumbnailBase64(payload);
+                var line = JsonSerializer.Serialize(outgoing, JsonOptions) + "\n";
                 var bytes = Encoding.UTF8.GetBytes(line);
                 var sent = _sender is not null && _sender.TrySend(bytes, out _);
                 if (sent)
                 {
                     Interlocked.Increment(ref _sentCount);
+                    // 仅在实际发出后更新：发送失败/断线时下一帧继续重试封面 base64。
+                    Volatile.Write(ref _lastSentThumbnailHash, thumbnail?.Hash);
                 }
                 else
                 {
@@ -101,6 +123,46 @@ public sealed class TelemetryService
             AppLog.Error("发送循环异常: " + ex);
             StatusChanged?.Invoke(ConnectionState.Reconnecting, "发送服务异常: " + ex.Message);
         }
+    }
+
+    /// <summary>发送用副本：保留封面的尺寸/hash，但把 base64 置空（表示沿用接收端缓存）。</summary>
+    private static TelemetryPayload WithEmptyThumbnailBase64(TelemetryPayload payload)
+    {
+        var smtc = payload.Smtc;
+        return new TelemetryPayload
+        {
+            Schema = payload.Schema,
+            Type = payload.Type,
+            Seq = payload.Seq,
+            TimestampMs = payload.TimestampMs,
+            Hostname = payload.Hostname,
+            Cpu = payload.Cpu,
+            Memory = payload.Memory,
+            Gpus = payload.Gpus,
+            Smtc = new SmtcInfo
+            {
+                Available = smtc.Available,
+                SourceApp = smtc.SourceApp,
+                Title = smtc.Title,
+                Artist = smtc.Artist,
+                Album = smtc.Album,
+                PlaybackStatus = smtc.PlaybackStatus,
+                PositionMs = smtc.PositionMs,
+                DurationMs = smtc.DurationMs,
+                Error = smtc.Error,
+                Thumbnail = smtc.Thumbnail is null
+                    ? null
+                    : new ThumbnailInfo
+                    {
+                        Mime = smtc.Thumbnail.Mime,
+                        Width = smtc.Thumbnail.Width,
+                        Height = smtc.Thumbnail.Height,
+                        Hash = smtc.Thumbnail.Hash,
+                        Base64 = "",
+                    },
+            },
+            Warnings = payload.Warnings,
+        };
     }
 
     public async Task StopAsync()
