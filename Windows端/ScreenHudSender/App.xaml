@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="ScreenHudSender.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- ScreenHUD 主题色与状态色 -->
+            <SolidColorBrush x:Key="HudAccentBrush" Color="#0EA5E9" />
+            <SolidColorBrush x:Key="StatusOkBrush" Color="#22C55E" />
+            <SolidColorBrush x:Key="StatusWarnBrush" Color="#F59E0B" />
+            <SolidColorBrush x:Key="StatusErrorBrush" Color="#EF4444" />
+            <SolidColorBrush x:Key="StatusIdleBrush" Color="#9CA3AF" />
+
+            <!-- 卡片表面 -->
+            <Style x:Key="CardBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="20" />
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+
+</Application>

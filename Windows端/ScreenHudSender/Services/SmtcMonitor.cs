@@ -1,0 +1,198 @@
+using System.Security.Cryptography;
+using ScreenHudSender.Models;
+using Windows.Foundation;
+using Windows.Graphics.Imaging;
+using Windows.Media.Control;
+using Windows.Storage.Streams;
+
+namespace ScreenHudSender.Services;
+
+/// <summary>SMTC 当前媒体会话：标题、艺术家、专辑、播放状态、进度与 256px 缩略封面（JPEG base64）。</summary>
+public sealed class SmtcMonitor
+{
+    private const uint ThumbnailMaxSize = 256;
+
+    private GlobalSystemMediaTransportControlsSessionManager? _manager;
+    private string _lastThumbnailKey = "";
+    private string? _lastThumbnailErrorKey;
+    private ThumbnailInfo? _cachedThumbnail;
+
+    public async Task<SmtcInfo> ReadAsync(CancellationToken cancellationToken)
+    {
+        var info = new SmtcInfo();
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _manager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            var session = _manager.GetCurrentSession();
+            if (session is null)
+            {
+                _lastThumbnailKey = "";
+                _cachedThumbnail = null;
+                return info;
+            }
+
+            info.Available = true;
+            info.SourceApp = session.SourceAppUserModelId;
+            var media = await session.TryGetMediaPropertiesAsync();
+            info.Title = media.Title ?? "";
+            info.Artist = media.Artist ?? "";
+            info.Album = media.AlbumTitle ?? "";
+
+            var playback = session.GetPlaybackInfo();
+            info.PlaybackStatus = playback.PlaybackStatus.ToString();
+
+            var timeline = session.GetTimelineProperties();
+            var duration = timeline.EndTime - timeline.StartTime;
+            var position = timeline.Position;
+            if (playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+            {
+                var rate = playback.PlaybackRate ?? 1.0;
+                var elapsed = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
+                if (elapsed > TimeSpan.Zero && elapsed < TimeSpan.FromHours(12) && rate > 0)
+                {
+                    position += TimeSpan.FromMilliseconds(elapsed.TotalMilliseconds * rate);
+                }
+            }
+            var durationMs = Math.Max(0, duration.TotalMilliseconds);
+            var positionMs = Math.Max(0, position.TotalMilliseconds);
+            if (durationMs > 0)
+            {
+                positionMs = Math.Min(positionMs, durationMs);
+            }
+            info.DurationMs = Math.Round(durationMs);
+            info.PositionMs = Math.Round(positionMs);
+
+            info.Thumbnail = await ReadThumbnailAsync(media, info, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            info.Available = false;
+            info.Error = ex.Message;
+            _manager = null;
+        }
+        return info;
+    }
+
+    private async Task<ThumbnailInfo?> ReadThumbnailAsync(
+        GlobalSystemMediaTransportControlsSessionMediaProperties media,
+        SmtcInfo info,
+        CancellationToken cancellationToken)
+    {
+        var key = $"{info.SourceApp}\u001f{info.Title}\u001f{info.Artist}\u001f{info.Album}";
+        var reference = media.Thumbnail;
+        if (reference is null)
+        {
+            _lastThumbnailKey = key;
+            _cachedThumbnail = null;
+            return null;
+        }
+        if (key == _lastThumbnailKey && _cachedThumbnail is not null)
+        {
+            return _cachedThumbnail;
+        }
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var source = await reference.OpenReadAsync();
+            var encoded = await EncodeThumbnailAsync(source);
+            if (encoded is null)
+            {
+                _lastThumbnailKey = key;
+                _cachedThumbnail = null;
+                return null;
+            }
+            var hash = Convert.ToHexString(SHA256.HashData(encoded.Bytes))[..16];
+            var thumbnail = new ThumbnailInfo
+            {
+                Mime = "image/jpeg",
+                Width = (int)encoded.Width,
+                Height = (int)encoded.Height,
+                Hash = hash,
+                Base64 = Convert.ToBase64String(encoded.Bytes),
+            };
+            _lastThumbnailKey = key;
+            _cachedThumbnail = thumbnail;
+            _lastThumbnailErrorKey = null;
+            return thumbnail;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (_lastThumbnailErrorKey != key)
+            {
+                _lastThumbnailErrorKey = key;
+                AppLog.Warn("生成缩略封面失败: " + ex.Message);
+            }
+            _cachedThumbnail = null;
+            _lastThumbnailKey = "";
+            return null;
+        }
+    }
+
+    private static async Task<EncodedThumbnail?> EncodeThumbnailAsync(IRandomAccessStream source)
+    {
+        var decoder = await BitmapDecoder.CreateAsync(source);
+        var width = decoder.PixelWidth;
+        var height = decoder.PixelHeight;
+        if (width == 0 || height == 0)
+        {
+            return null;
+        }
+        var scale = Math.Min(1.0, ThumbnailMaxSize / (double)Math.Max(width, height));
+        var targetWidth = (uint)Math.Max(1, Math.Round(width * scale));
+        var targetHeight = (uint)Math.Max(1, Math.Round(height * scale));
+
+        using var bitmap = await decoder.GetSoftwareBitmapAsync(
+            BitmapPixelFormat.Bgra8,
+            BitmapAlphaMode.Premultiplied,
+            new BitmapTransform
+            {
+                ScaledWidth = targetWidth,
+                ScaledHeight = targetHeight,
+                InterpolationMode = BitmapInterpolationMode.Fant,
+            },
+            ExifOrientationMode.IgnoreExifOrientation,
+            ColorManagementMode.DoNotColorManage);
+
+        using var output = new InMemoryRandomAccessStream();
+        BitmapEncoder encoder;
+        try
+        {
+            var options = new KeyValuePair<string, BitmapTypedValue>[]
+            {
+                new("ImageQuality", new BitmapTypedValue(0.85f, PropertyType.Single)),
+            };
+            encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, output, options);
+        }
+        catch
+        {
+            encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, output);
+        }
+        encoder.SetSoftwareBitmap(bitmap);
+        await encoder.FlushAsync();
+
+        if (output.Size == 0 || output.Size > int.MaxValue)
+        {
+            return null;
+        }
+        output.Seek(0);
+        var bytes = new byte[(int)output.Size];
+        using (var reader = new DataReader(output.GetInputStreamAt(0)))
+        {
+            await reader.LoadAsync((uint)bytes.Length);
+            reader.ReadBytes(bytes);
+        }
+        return new EncodedThumbnail(bytes, targetWidth, targetHeight);
+    }
+
+    private sealed record EncodedThumbnail(byte[] Bytes, uint Width, uint Height);
+}
