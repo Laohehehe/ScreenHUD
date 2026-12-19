@@ -19,6 +19,8 @@ public final class Frame {
     public long timestampMs;
     public long receivedAtElapsedMs;
     public String hostname = "";
+    /** Background style from the Windows sender: "fluid" (default) or "static"; null when absent. */
+    public String backgroundMode;
 
     public String cpuName = "";
     public int physicalCores;

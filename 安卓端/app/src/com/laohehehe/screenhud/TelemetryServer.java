@@ -12,12 +12,15 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * TCP listener for the ScreenHUD protocol (see Protocol.md in the repository root).
@@ -38,6 +41,13 @@ public final class TelemetryServer {
     private final int port;
     private final Listener listener;
     private final CopyOnWriteArrayList<Socket> clients = new CopyOnWriteArrayList<>();
+    private final Object writeLock = new Object();
+    private final ExecutorService commandExecutor = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "screenhud-commands");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private volatile Socket activeSocket;
     private volatile boolean running;
     private volatile int clientCount;
     private volatile ServerSocket serverSocket;
@@ -66,8 +76,36 @@ public final class TelemetryServer {
             try { s.close(); } catch (IOException ignored) { }
         }
         clients.clear();
+        activeSocket = null;
+        commandExecutor.shutdownNow();
         if (acceptThread != null) acceptThread.interrupt();
         updateClientCount();
+    }
+
+    /**
+     * Sends a media-control command back to the Windows sender over the active connection.
+     * Protocol (see Protocol.md): {"type":"command","action":"media.previous|media.playPause|media.next"}
+     */
+    public boolean sendCommand(String action) {
+        if (!("media.previous".equals(action) || "media.playPause".equals(action) || "media.next".equals(action))) {
+            return false;
+        }
+        final Socket socket = activeSocket;
+        if (socket == null || socket.isClosed() || !socket.isConnected()) return false;
+        final byte[] payload = ("{\"type\":\"command\",\"action\":\"" + action + "\"}\n")
+                .getBytes(StandardCharsets.UTF_8);
+        commandExecutor.execute(() -> {
+            try {
+                OutputStream out = socket.getOutputStream();
+                synchronized (writeLock) {
+                    out.write(payload);
+                    out.flush();
+                }
+            } catch (IOException e) {
+                Log.w(TAG, "failed to send " + action + ": " + e.getMessage());
+            }
+        });
+        return true;
     }
 
     private void acceptLoop() {
@@ -105,7 +143,7 @@ public final class TelemetryServer {
                     if (line.size() > 0) {
                         byte[] raw = line.toByteArray();
                         line.reset();
-                        handleLine(raw, coverCache);
+                        handleLine(socket, raw, coverCache);
                     }
                 } else if (b != '\r') {
                     if (line.size() >= MAX_LINE_BYTES) {
@@ -131,10 +169,13 @@ public final class TelemetryServer {
         }
     }
 
-    private void handleLine(byte[] raw, CoverCache coverCache) {
+    private void handleLine(Socket socket, byte[] raw, CoverCache coverCache) {
         try {
             Frame frame = parse(new String(raw, StandardCharsets.UTF_8), coverCache);
-            if (frame != null) listener.onFrame(frame);
+            if (frame != null) {
+                activeSocket = socket;
+                listener.onFrame(frame);
+            }
         } catch (Exception e) {
             Log.w(TAG, "ignored invalid frame: " + e.getMessage());
         }
@@ -151,6 +192,12 @@ public final class TelemetryServer {
         f.seq = root.optLong("seq");
         f.timestampMs = root.optLong("timestampMs");
         f.hostname = root.optString("hostname", "");
+        Object background = root.opt("background");
+        if (background instanceof String) {
+            f.backgroundMode = (String) background;
+        } else if (background instanceof JSONObject) {
+            f.backgroundMode = ((JSONObject) background).optString("mode", null);
+        }
 
         JSONObject cpu = root.optJSONObject("cpu");
         if (cpu != null) {

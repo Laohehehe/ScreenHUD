@@ -43,6 +43,12 @@ public final class MainActivity extends Activity implements TelemetryServer.List
 
         server = new TelemetryServer(TelemetryServer.DEFAULT_PORT, this);
         server.start();
+        hudView.setMediaCommandListener(new HudView.MediaCommandListener() {
+            @Override
+            public boolean send(String action) {
+                return server.sendCommand(action);
+            }
+        });
     }
 
     private void hideSystemBars() {

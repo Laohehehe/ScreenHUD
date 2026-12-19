@@ -31,7 +31,26 @@
     content: ""; position: absolute; inset: 0; pointer-events: none;
     background: radial-gradient(closest-side at 50% 50%, transparent 62%, rgba(0,0,0,.32));
   }
-  .app { position: absolute; inset: 0; padding: 72px; display: grid; grid-template-columns: 500px 1fr 700px; gap: 48px; }
+  /* ---------- fluid background + breathing cover + media controls (preview of the Android animations) ---------- */
+  .fluid { position: absolute; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+  .fluid i { position: absolute; display: block; border-radius: 50%; filter: blur(70px); mix-blend-mode: screen; animation: fluid-drift 26s ease-in-out infinite alternate; }
+  .fluid .b1 { width: 1200px; height: 1200px; left: -160px; top: -320px; background: #2dd4bf; opacity: .10; animation-duration: 27s; }
+  .fluid .b2 { width: 1100px; height: 1100px; right: -180px; top: -260px; background: #60a5fa; opacity: .08; animation-duration: 23s; animation-delay: -8s; }
+  .fluid .b3 { width: 1300px; height: 1300px; left: 560px; bottom: -560px; background: #6366f1; opacity: .08; animation-duration: 33s; animation-delay: -4s; }
+  .fluid .b4 { width: 820px; height: 820px; left: 760px; top: 260px; background: #2dd4bf; opacity: .05; animation-duration: 19s; animation-delay: -11s; }
+  .fluid .b5 { width: 880px; height: 880px; left: 120px; bottom: -280px; background: #60a5fa; opacity: .06; animation-duration: 29s; animation-delay: -16s; }
+  @keyframes fluid-drift {
+    0% { transform: translate3d(-80px, -40px, 0) scale(.94); }
+    50% { transform: translate3d(90px, 70px, 0) scale(1.08); }
+    100% { transform: translate3d(-30px, 130px, 0) scale(.98); }
+  }
+  .cover-wrap { animation: cover-breathe 3.4s ease-in-out infinite; }
+  @keyframes cover-breathe {
+    0%, 100% { transform: scale(1); box-shadow: 0 34px 90px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.08); }
+    50% { transform: scale(1.024); box-shadow: 0 34px 90px rgba(0,0,0,.5), 0 0 0 2px rgba(94,234,212,.32), 0 0 70px 12px rgba(94,234,212,.18); }
+  }
+  body.static .fluid i, body.static .cover-wrap { animation: none; }
+  .app { position: absolute; inset: 0; padding: 72px; display: grid; grid-template-columns: 500px 1fr 700px; gap: 48px; z-index: 2; }
 
   /* ---------- left: clock & source ---------- */
   .left { display: flex; flex-direction: column; min-width: 0; padding: 14px 0 10px; }
@@ -87,9 +106,15 @@
   /* ---------- right: now playing ---------- */
   .right { min-width: 0; }
   .now { height: 100%; display: flex; flex-direction: column; padding: 38px 44px 40px; }
-  .playing { display: inline-flex; align-items: center; gap: 12px; font-size: 28px; color: var(--accent); letter-spacing: .06em; white-space: nowrap; }
-  .pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 16px rgba(94,234,212,.8); display: inline-block; }
-  .pulse.off { background: var(--ink-3); box-shadow: none; }
+  .head-controls { display: inline-flex; align-items: center; gap: 30px; height: 36px; }
+  .ctrl { display: inline-grid; place-items: center; width: 48px; height: 36px; }
+  .ctrl svg { width: 38px; height: 38px; overflow: visible; }
+  .ctrl path { fill: none; stroke: var(--ink-2); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .ctrl path.tri { fill: var(--ink-2); }
+  .ctrl.primary svg { width: 40px; height: 40px; }
+  .ctrl.primary path { stroke: var(--accent); }
+  .ctrl.primary path.tri { fill: var(--accent); }
+  .ctrl.primary rect { fill: var(--accent); }
   .cover-wrap { margin: 26px auto 0; width: 500px; height: 500px; border-radius: 36px; overflow: hidden; flex: none; background: #0f141a; box-shadow: 0 34px 90px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.08); }
   .cover-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .track { margin-top: 28px; min-height: 0; }
@@ -104,6 +129,7 @@
 <body>
 <div id="viewport">
   <div id="stage">
+    <div class="fluid" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i><i class="b5"></i></div>
     <div class="app">
       <aside class="left">
         <div class="source"><i class="dot"></i><span id="host">LAOHELAPTOP</span></div>
@@ -152,7 +178,11 @@
         <section class="card now">
           <header class="card-head">
             <span class="eyebrow">正在播放</span>
-            <span class="playing" id="playState"><i class="pulse"></i><span id="playText">播放中</span></span>
+            <span class="head-controls" aria-hidden="true">
+              <span class="ctrl"><svg viewBox="0 0 48 48"><path d="M13 12v24" /><path class="tri" d="M34 12 18 24l16 12z" /></svg></span>
+              <span class="ctrl primary"><svg viewBox="0 0 48 48"><rect x="20" y="14" width="4" height="20" rx="1.6" /><rect x="27" y="14" width="4" height="20" rx="1.6" /></svg></span>
+              <span class="ctrl"><svg viewBox="0 0 48 48"><path d="M35 12v24" /><path class="tri" d="M14 12l16 12-16 12z" /></svg></span>
+            </span>
           </header>
           <div class="cover-wrap"><img id="cover" src="cover.jpg" alt=""></div>
           <div class="track">
@@ -171,8 +201,9 @@
 </div>
 
 <script>
-  var DATA = {"hostname":"LAOHELAPTOP","cpu":{"name":"13th Gen Intel(R) Core(TM) i5-13500H","physicalCores":12,"logicalCores":16,"usagePercent":60,"perCorePercent":[76.6,53.1,57.8,67.2,65.6,68.8,59.4,70.3,48.4,56.2,65.6,59.4,51.6,50,53.1,56.2],"frequencyMhz":3390,"temperatureC":85},"memory":{"totalBytes":16961822720,"usedBytes":15572422656,"availableBytes":1389400064,"usagePercent":91.8},"gpus":[{"name":"NVIDIA GeForce RTX 4050 Laptop GPU","vendor":"NVIDIA","usagePercent":34,"temperatureC":47,"vramTotalBytes":6439305216,"vramUsedBytes":2999975936,"engines":{"3D":16.8,"Overlay":0,"VideoDecode":28.8,"Copy":0.8,"Security":0,"VideoEncode":0,"OpticalFlow":0,"VR":0}}],"smtc":{"available":true,"sourceApp":"此处为敏感内容,已省略","title":"Normal No More","artist":"TYSM","album":"Normal No More","playbackStatus":"Playing","positionMs":82948,"durationMs":199579,"thumbnail":{"mime":"image/jpeg","width":256,"height":256,"hash":"06A449C09C38935E"},"error":null}};
+  var DATA = {"hostname":"LAOHELAPTOP","cpu":{"name":"13th Gen Intel(R) Core(TM) i5-13500H","physicalCores":12,"logicalCores":16,"usagePercent":60,"perCorePercent":[76.6,53.1,57.8,67.2,65.6,68.8,59.4,70.3,48.4,56.2,65.6,59.4,51.6,50,53.1,56.2],"frequencyMhz":3390,"temperatureC":85},"memory":{"totalBytes":16961822720,"usedBytes":15572422656,"availableBytes":1389400064,"usagePercent":91.8},"gpus":[{"name":"NVIDIA GeForce RTX 4050 Laptop GPU","vendor":"NVIDIA","usagePercent":34,"temperatureC":47,"vramTotalBytes":6439305216,"vramUsedBytes":2999975936,"engines":{"3D":16.8,"Overlay":0,"VideoDecode":28.8,"Copy":0.8,"Security":0,"VideoEncode":0,"OpticalFlow":0,"VR":0}}],"smtc":{"available":true,"sourceApp":"此处为敏感内容,已省略","title":"Normal No More","artist":"TYSM","album":"Normal No More","playbackStatus":"Playing","positionMs":82948,"durationMs":199579,"thumbnail":{"mime":"image/jpeg","width":128,"height":128,"hash":"06A449C09C38935E"},"error":null}};
   var STATIC = /[?&]static=1/.test(location.search);
+  if (STATIC) document.body.classList.add("static");
   function $(id) { return document.getElementById(id); }
   function fit() {
     var s = Math.min(window.innerWidth / 2340, window.innerHeight / 1080);
@@ -243,10 +274,7 @@
     $('gpuVram').textContent = '';
   }
   var smtc = DATA.smtc || {};
-  var statusText = { Playing: '播放中', Paused: '已暂停', Stopped: '已停止', Closed: '未播放', Opened: '已打开', Changing: '切换中' };
   var playing = smtc.available && smtc.playbackStatus === 'Playing';
-  $('playText').textContent = smtc.available ? (statusText[smtc.playbackStatus] || smtc.playbackStatus || '正在播放') : '暂无播放';
-  if (!playing) $('playState').querySelector('.pulse').classList.add('off');
   $('title').textContent = smtc.available ? (smtc.title || '未命名') : '暂无播放';
   $('artist').textContent = smtc.available ? (smtc.artist || '') : '';
   $('album').textContent = smtc.available ? (smtc.album || '') : '';

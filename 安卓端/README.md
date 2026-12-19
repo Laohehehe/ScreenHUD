@@ -17,7 +17,10 @@
   - 左侧：主机名、时钟（时:分:秒，超过 516px 宽度时自动缩小字号）、日期；左下角不再显示接收地址（地址只在等待页出现）；
   - CPU：总使用率、频率、温度、每核柱状图（平滑动画，柱数自适应逻辑核数）；
   - 内存、GPU：使用率进度条、温度、显存占用、GPU 型号；
-  - 正在播放：SMTC 封面、标题、艺术家、专辑、进度与时间、播放状态（中文）。
+  - 正在播放：SMTC 封面、标题、艺术家、专辑、进度与时间、播放状态（中文）；
+  - 媒体控件：嵌入“正在播放”卡片标题栏右侧的 上一首 / 播放·暂停 / 下一首 图标（卡片同风格，无胶囊/浮层，不覆盖封面）；去掉“播放中/已暂停”文字与状态点，播放状态由图标表达。播放中显示暂停图标、其余显示播放图标；SMTC 不可用时隐藏，断线或数据过期时变暗且不响应。触控区约 93×126 逻辑像素。点按后沿同一条 TCP 连接向 Windows 发送一行 NDJSON：`{"type":"command","action":"media.previous"|"media.playPause"|"media.next"}`（无回执，图标随后由每秒 telemetry 的 `smtc.playbackStatus` 更新；命令发给最近一帧的来源连接）。
+- 封面呼吸：播放中（SMTC Playing 且数据新鲜）封面在 3.4 秒周期内轻微缩放（最大 2.4%）并带青色柔光/描边；暂停、停止、断线或 SMTC 不可用时平滑停止。
+- 背景：默认流体动态——468×216 离屏绘制 6 个缓慢漂移的发光团，再上采样到全屏（连续动画 15fps）；等待页沿用当前背景。Windows 端在 telemetry 顶层发送 `"background": "fluid"` 或 `"static"` 实时切换；缺省（旧发送端）按 `fluid`。
 - 断线或超过 3.5 秒没有新帧：保留最后一帧，连接状态点变灰，播放状态点变灰，播放进度冻结。
 - 超过 10 秒没有新帧（断连）：清空仪表盘、回到“等待电脑连接”页并继续监听 9000；下一次收到帧自动回到仪表盘。
 - SMTC 封面来自 Windows 端缩略图（26.12.19.1 起最长边 128px），界面封面区域保持 500×500 逻辑像素；26.12.19.2 起发送端仅在封面变化或重连后携带 base64，接收端每条连接按 hash 缓存封面并在 `base64` 为空时沿用上一张（`thumbnail=null` 清空）。
@@ -25,7 +28,7 @@
 - 返回手势/返回键结束显示（没有退出按钮）。
 - 启动图标为自适应图标（由 `tools/make_icons.py` 生成）。
 
-设计稿：[design/ui-preview.html](design/ui-preview.html)、[design/preview.png](design/preview.png)。用户已过目并确认采用 Java 原生自绘，**不使用 WebView**。
+设计稿：[design/ui-preview.html](design/ui-preview.html)、[design/preview.png](design/preview.png)（2026-12-19 已同步：标题栏媒体控件、封面呼吸、流体背景演示）。用户已过目并确认采用 Java 原生自绘，**不使用 WebView**。
 
 ## 文件
 
@@ -38,7 +41,7 @@
 | `app/AndroidManifest.xml`、`app/res/` | 清单、主题、图标 |
 | `build.ps1` | 无 Gradle 构建：aapt2 → javac → d8 → zipalign → apksigner |
 | `deploy.ps1` | adb 连接设备、安装并启动 |
-| `tools/replay_frames.py` | 回放抓取到的 NDJSON 帧（测试接收端） |
+| `tools/replay_frames.py` | 回放抓取到的 NDJSON 帧（测试接收端；`--listen` 会打印接收端回传的命令行） |
 | `tools/make_icons.py` | 用 Pillow 生成启动图标 |
 | `keystore/screenhud-debug.jks` | 调试签名密钥（别名 `screenhud`，口令 `android`；仅供本地安装，不是发布证书） |
 | `design/` | 横屏 UI 设计稿（HTML、预览图、示例帧与封面） |
@@ -101,7 +104,14 @@ python 安卓端\tools\replay_frames.py --host 192.168.31.10 --port 9000 ^
 - `deploy.ps1` 安装新 APK 成功；与 Windows 端 26.12.19.2 实时联调，状态点青色，歌词 artist 每秒更新、封面保持显示；《青い春と西の空》自然切到《ソラゴト》后封面更新为新曲目图片（期间未重连）。
 - 向手机回放 31 帧（首帧带封面，其后 30 帧 `base64=""`、artist 改名为「歌词帧 NN」）：显示「歌词帧 02」时封面仍保持；随后回放 `thumbnail=null` 帧，封面清空为占位；恢复 Windows 实时连接后封面重新出现。
 
-**未验证**：其他分辨率/核数设备（界面按 2340×1080 逻辑坐标等比缩放，仅本机实测）；与 Windows 发送端的连接仅在本机/本机局域网、单个发送端下实测。
+2026-12-19 真机实测（媒体控件 / 呼吸 / 流体背景；与 Windows 端 26.12.19.2 真实联调 + 回放测试帧）：
+
+- 媒体控件：按用户反馈改为嵌入 SMTC 卡片标题栏右侧（不再悬浮在封面上）；真机点按 上一首/播放·暂停/下一首，`replay_frames.py --listen` 测试发送端依次收到 `{"type":"command","action":"media.previous"}`、`media.playPause`、`media.next`；点按原胶囊位置/封面不再发送命令；按钮图标按 `playbackStatus` 显示暂停/播放；SMTC 不可用时隐藏。
+- 封面呼吸：`background=static` + Playing 时相隔 0.9 秒的两张截图，封面区域 215,434 像素变化、空白背景区域 0；改为 Paused 后封面区域与背景区域均 0 变化（只有时钟秒数在变）。
+- 流体背景：`background=fluid` + Playing 时相隔 1.2 秒截图，空白背景区域 68,879 像素变化；`static` 时该区域 0 变化。旧发送端不发 `background` 时默认 fluid。
+- 性能（真机 `top`）：fluid+playing 约 17–32%，static+playing 约 18%，static+paused 约 9%；连续动画 15fps、数值过渡 20fps、静止 4fps。
+
+**未验证**：其他分辨率/核数设备（界面按 2340×1080 逻辑坐标等比缩放，仅本机实测）；与 Windows 发送端的连接仅在本机/本机局域网、单个发送端下实测；真实 Windows 播放控制与 Windows 端背景设置界面（等 Windows 新版发布后联调）。
 
 ## 设备连接信息
 

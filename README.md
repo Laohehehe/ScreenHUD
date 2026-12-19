@@ -38,6 +38,7 @@ pwsh -File Windows端\build.ps1
 
 - 原生 Java（Android 11 / API 30），横屏锁定 2340×1080，全屏沉浸无边框，打开期间常亮（`FLAG_KEEP_SCREEN_ON`）；仅监听 TCP 9000 接收 [Protocol.md](Protocol.md) 数据。
 - 显示主机名/时钟（含秒）/日期、CPU 总与每核使用率/动态频率/温度、内存、GPU 使用率/温度/显存、SMTC 封面/标题/艺术家/专辑/进度/播放状态；封面按 hash 缓存，收到空 base64 时沿用上一张；断线保留末帧并冻结进度，超过 10 秒无帧回到“等待电脑连接”页并继续监听。
+- 媒体控件/动效：SMTC 卡片标题栏右侧的 上一首 / 播放·暂停 / 下一首 卡片风格图标（不覆盖封面；状态由图标表达），点按经同一 TCP 连接向 Windows 回传 `{"type":"command","action":"media.previous|media.playPause|media.next"}`；播放中封面呼吸（缩放 + 柔光/描边）；默认流体动态背景，Windows 端通过 telemetry 顶层 `background`（fluid/static）切换。
 - 构建无需 Gradle/Android Studio：`pwsh -File 安卓端\build.ps1`（JDK + Android SDK platform android-30 + build-tools 35.0.0）；
   安装并启动：`pwsh -File 安卓端\deploy.ps1`（默认 adb 序列号 `192.168.31.10:42000`）。
 - 产物：`安卓端\dist\ScreenHUD-android.apk`（约 0.1 MB，minSdk/targetSdk 30）。
