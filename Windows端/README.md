@@ -70,8 +70,8 @@ python Windows端\tools\receive_ndjson.py --port 9000 --save-covers Windows端\t
 - UI/帧实测（publish 实例 + 临时 host `127.0.0.1:9001` + 本机接收端，UIA 操作）：初始帧 `background=fluid`、thumbnail 128×128、lyrics artist 每秒变化而封面仅首帧带 base64；UIA 选「静态」后帧变为 `background=static`，日志与 settings.json 确认；滑块 128→512 后标签与 Slider=512，封面变为 512×512、hash 由 A3B44EFD3EB096BE 变为 E41819416B595DB6，首帧 base64=83196 字符，后续为空；设置自动保存。
 - 媒体命令实测（接收端按帧号回传）：`media.playPause` 两次使 status `Playing→Paused→Playing`；`media.next` 切到下一首（标题/封面/hash 变化）；`media.previous` 切回原曲（标题/封面恢复）；日志均记「媒体控制已执行」。原始帧与截图保存在 `Windows端/test-output/android-personalization/`（未跟踪）。
 - 部署：`此处为敏感内容,已省略` 用新 publish 覆盖更新；安装/发布 exe 均为 26.12.19.3 且 Valid；已按 `--minimized` 启动并连接 `192.168.31.10:9000`；settings.json 为 host 192.168.31.10 / port 9000 / background fluid / coverClarityPx 128。测试期间临时设置的 `127.0.0.1:9001` / static / 512 已还原。
-- 真机：安卓 APK 1.1.0（已装 192.168.31.10）连接本发送端后实时显示正常（流体背景、SMTC 卡片标题栏媒体控件、封面与歌词；截图 `android-live-2612193.png`）。安卓端真实点按与 static/fluid、128↔512 的联调结果以 `message.md` 及安卓端 README 为准。
-- 未验证：未重新运行安装包图形安装流程（直接覆盖安装目录）；Android 真机按钮与实际背景/清晰度切换的端到端结果待安卓会话确认。
+- 真机联调（安卓 APK 1.1.0，安卓会话实测）：媒体控件 播放/暂停（12:21:38 手机暂停）、恢复（12:21:42）、下一首（12:21:45 手机切到「マイライフ」）、上一首（12:21:49 回到「Inferno<MODv>」）均与 Windows 日志一致；background 切 static 后手机空白背景 1.2 秒像素变化为 0（fluid 时 68,879px）；fluid 时 2.5 秒间隔 mean_abs 1.4、30 秒 mean_abs 3.6（123,024 像素 >1），已确认缓慢流动；封面清晰度 128→512 时同封面中心 crop 边缘强度 std 23.1→47.8–48.6（约 2 倍），确认 512px 生效；最终设置恢复 fluid+128。截图与原始帧在 `Windows端/test-output/android-personalization/`（未跟踪）。
+- 未验证：未重新运行安装包图形安装流程（直接覆盖安装目录）；Windows 界面实时预览本轮未单独目视确认（预览仍使用完整封面对象）。
 
 ## 历史验证记录（2026-12-19，26.12.19.2，本机 Windows 11）
 
