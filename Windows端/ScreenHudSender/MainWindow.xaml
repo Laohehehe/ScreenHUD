@@ -131,6 +131,64 @@
                     </Border>
                 </Grid>
 
+                <!-- 安卓端个性化：由 Windows 端设置，随 telemetry 发送给安卓端 -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="14">
+                        <Grid>
+                            <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="安卓端个性化" />
+                            <TextBlock
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="更改立即生效并自动保存" />
+                        </Grid>
+                        <Grid ColumnSpacing="28">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="6">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="背景样式" />
+                                <ComboBox
+                                    x:Name="BackgroundBox"
+                                    HorizontalAlignment="Stretch"
+                                    SelectionChanged="OnBackgroundSelectionChanged">
+                                    <ComboBoxItem Content="流体动态" Tag="fluid" />
+                                    <ComboBoxItem Content="静态" Tag="static" />
+                                </ComboBox>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="流体动态为安卓端默认；静态恢复原来的背景。"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <Grid>
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="SMTC 封面清晰度" />
+                                    <TextBlock
+                                        x:Name="CoverClarityValueText"
+                                        HorizontalAlignment="Right"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="128 px" />
+                                </Grid>
+                                <Slider
+                                    x:Name="CoverClaritySlider"
+                                    Minimum="64"
+                                    Maximum="512"
+                                    StepFrequency="16"
+                                    ValueChanged="OnCoverClarityChanged" />
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="发送给安卓端的封面最长边（64–512 px）；越高越清晰、传输量越大。"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
                 <!-- 实时数据 -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="16">

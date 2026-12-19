@@ -10,6 +10,7 @@ public sealed class TelemetryPayload
     [JsonPropertyName("seq")] public long Seq { get; set; }
     [JsonPropertyName("timestampMs")] public long TimestampMs { get; set; }
     [JsonPropertyName("hostname")] public string Hostname { get; set; } = "";
+    [JsonPropertyName("background")] public string Background { get; set; } = "fluid";
     [JsonPropertyName("cpu")] public CpuInfo Cpu { get; set; } = new();
     [JsonPropertyName("memory")] public MemoryInfo Memory { get; set; } = new();
     [JsonPropertyName("gpus")] public List<GpuInfo> Gpus { get; set; } = new();

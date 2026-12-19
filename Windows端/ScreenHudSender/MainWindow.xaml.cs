@@ -1,6 +1,7 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using ScreenHudSender.Models;
@@ -20,6 +21,7 @@ public sealed partial class MainWindow : Window
     private bool _exiting;
     private bool _trayHintShown;
     private bool _initializingAutoStart;
+    private bool _initializingAppearance = true;
     private string _coverHash = "";
     private string _pendingCoverHash = "";
     private int _coverRequest;
@@ -49,6 +51,12 @@ public sealed partial class MainWindow : Window
         _settings = SettingsStore.Load();
         HostBox.Text = _settings.Host;
         PortBox.Value = _settings.Port;
+
+        _initializingAppearance = true;
+        BackgroundBox.SelectedIndex = string.Equals(_settings.Background, "static", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        CoverClaritySlider.Value = _settings.CoverClarityPx;
+        CoverClarityValueText.Text = $"{_settings.CoverClarityPx} px";
+        _initializingAppearance = false;
 
         AutoStartManager.MigrateLegacyIfNeeded();
         _initializingAutoStart = true;
@@ -276,7 +284,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            _settings = new AppSettings { Host = host, Port = port };
+            _settings.Host = host;
+            _settings.Port = port;
             SettingsStore.Save(_settings);
         }
         catch (Exception ex)
@@ -293,7 +302,8 @@ public sealed partial class MainWindow : Window
         }
         try
         {
-            _settings = new AppSettings { Host = host, Port = port };
+            _settings.Host = host;
+            _settings.Port = port;
             SettingsStore.Save(_settings);
             SaveHintText.Text = "已保存";
             AppLog.Info($"设置已保存: {host}:{port}");
@@ -302,6 +312,55 @@ public sealed partial class MainWindow : Window
         {
             SaveHintText.Text = "保存失败: " + ex.Message;
             AppLog.Warn("保存设置失败: " + ex.Message);
+        }
+    }
+
+    private void OnBackgroundSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingAppearance)
+        {
+            return;
+        }
+        var mode = BackgroundBox.SelectedItem is ComboBoxItem { Tag: string tag }
+            ? SettingsStore.NormalizeBackground(tag)
+            : "fluid";
+        if (string.Equals(_settings.Background, mode, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _settings.Background = mode;
+        SaveAppearanceSettings();
+        _service?.UpdateAppearance(mode, _settings.CoverClarityPx);
+        AppLog.Info("安卓端背景样式已切换: " + mode);
+    }
+
+    private void OnCoverClarityChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_initializingAppearance)
+        {
+            return;
+        }
+        var clarity = SettingsStore.NormalizeCoverClarity((int)Math.Round(e.NewValue));
+        CoverClarityValueText.Text = $"{clarity} px";
+        if (clarity == _settings.CoverClarityPx)
+        {
+            return;
+        }
+        _settings.CoverClarityPx = clarity;
+        SaveAppearanceSettings();
+        _service?.UpdateAppearance(_settings.Background, clarity);
+        AppLog.Info("封面清晰度已切换: " + clarity + " px");
+    }
+
+    private void SaveAppearanceSettings()
+    {
+        try
+        {
+            SettingsStore.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("保存安卓端个性化设置失败: " + ex.Message);
         }
     }
 
@@ -350,7 +409,7 @@ public sealed partial class MainWindow : Window
         SaveCurrentSettings(host, port);
         ErrorText.Visibility = Visibility.Collapsed;
 
-        var service = new TelemetryService(host, port);
+        var service = new TelemetryService(host, port, _settings.Background, _settings.CoverClarityPx);
         service.FrameUpdated += OnFrameUpdated;
         service.StatusChanged += OnStatusChanged;
         _service = service;

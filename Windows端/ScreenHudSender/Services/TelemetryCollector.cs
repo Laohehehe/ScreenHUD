@@ -18,6 +18,16 @@ public sealed class TelemetryCollector : IDisposable
         _sensors.Open();
     }
 
+    /// <summary>发送封面最长边（px，64–512）；由 Windows 设置界面实时更新。</summary>
+    public int CoverClarityPx
+    {
+        get => _smtc.ThumbnailMaxSize;
+        set => _smtc.ThumbnailMaxSize = value;
+    }
+
+    /// <summary>执行安卓端回传的媒体控制命令。</summary>
+    public Task<bool> ExecuteMediaCommandAsync(string action) => _smtc.ExecuteCommandAsync(action);
+
     public async Task<TelemetryPayload> CollectAsync(CancellationToken cancellationToken)
     {
         var payload = new TelemetryPayload

@@ -1,4 +1,6 @@
 using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
 
 namespace ScreenHudSender.Services;
 
@@ -28,6 +30,9 @@ public sealed class TelemetrySender
     private bool _started;
 
     public event Action<ConnectionState, string>? StateChanged;
+
+    /// <summary>收到接收端回传的媒体控制命令（非 telemetry 行）。</summary>
+    public event Action<string>? CommandReceived;
 
     public TelemetrySender(string host, int port)
     {
@@ -159,9 +164,23 @@ public sealed class TelemetrySender
                 StateChanged?.Invoke(ConnectionState.Connected, $"已连接 {_host}:{_port}");
                 AppLog.Info($"已连接接收端 {_host}:{_port}");
 
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var commandTask = ReadCommandsAsync(connection, readCts.Token);
                 using (token.Register(() => connection.Completion.TrySetResult()))
                 {
                     await connection.Completion.Task.ConfigureAwait(false);
+                }
+                readCts.Cancel();
+                try
+                {
+                    await commandTask.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch
+                {
+                    // 连接已被写失败路径关闭；外层统一重连。
                 }
 
                 lock (_gate)
@@ -214,6 +233,82 @@ public sealed class TelemetrySender
             }
         }
         StateChanged?.Invoke(ConnectionState.Stopped, "已停止");
+    }
+
+    private async Task ReadCommandsAsync(Connection connection, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var reader = new StreamReader(
+                connection.Stream,
+                new UTF8Encoding(false),
+                detectEncodingFromByteOrderMarks: false,
+                bufferSize: 4096,
+                leaveOpen: true);
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (line is null)
+                {
+                    // 接收端关闭连接：唤醒连接主循环去重连。
+                    if (connection.Completion.TrySetResult())
+                    {
+                        AppLog.Info("接收端关闭了连接");
+                    }
+                    break;
+                }
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+                HandleCommandLine(line);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常停止/连接切换
+        }
+        catch (Exception ex)
+        {
+            var signaled = connection.Completion.TrySetResult();
+            if (signaled)
+            {
+                AppLog.Info("接收端关闭了连接或命令读取结束: " + ex.Message);
+            }
+        }
+    }
+
+    private void HandleCommandLine(string line)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(line);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String ||
+                type.GetString() != "command" ||
+                !root.TryGetProperty("action", out var actionElement) || actionElement.ValueKind != JsonValueKind.String)
+            {
+                return;
+            }
+            var action = actionElement.GetString();
+            if (action is not ("media.previous" or "media.playPause" or "media.next"))
+            {
+                return;
+            }
+            try
+            {
+                CommandReceived?.Invoke(action);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("处理媒体控制命令失败: " + ex.Message);
+            }
+        }
+        catch (JsonException)
+        {
+            // 非命令/损坏行忽略
+        }
     }
 
     private void DropConnection(Connection connection, string reason)

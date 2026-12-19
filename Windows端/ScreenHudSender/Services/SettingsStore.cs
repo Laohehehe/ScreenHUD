@@ -11,6 +11,18 @@ public static class SettingsStore
 
     private static string SettingsPath => Path.Combine(DataDirectory, "settings.json");
 
+    /// <summary>背景样式仅接受 static / fluid，其余一律按 fluid。</summary>
+    public static string NormalizeBackground(string? background) =>
+        string.Equals(background?.Trim(), "static", StringComparison.OrdinalIgnoreCase) ? "static" : "fluid";
+
+    /// <summary>封面最长边 64–512px，并按滑块步进 16 取整。</summary>
+    public static int NormalizeCoverClarity(int value)
+    {
+        value = Math.Clamp(value, 64, 512);
+        var rounded = (int)Math.Round((value - 64) / 16.0, MidpointRounding.AwayFromZero) * 16 + 64;
+        return Math.Clamp(rounded, 64, 512);
+    }
+
     public static AppSettings Load()
     {
         try
@@ -30,6 +42,8 @@ public static class SettingsStore
                         settings.Port = 9000;
                     }
 
+                    settings.Background = NormalizeBackground(settings.Background);
+                    settings.CoverClarityPx = NormalizeCoverClarity(settings.CoverClarityPx);
                     return settings;
                 }
             }

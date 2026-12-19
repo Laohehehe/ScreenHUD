@@ -1,14 +1,14 @@
 # ScreenHUD 数据协议
 
-Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
+Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）；接收端可沿同一 TCP 连接回传媒体控制命令（见下文）。
 
 ## 传输方式
 
 - **TCP 长连接**：由 Windows 端主动连接接收端配置的 IP/主机名与端口（默认 **9000**）。
 - **NDJSON**：每帧是一条 UTF-8 JSON 对象，紧凑单行，以换行符 \n 结束。
 - 发送节拍：**每秒一帧**（PeriodicTimer 1 s）。
-- 无握手、无鉴权、无应答；接收端只需按 \n 切分并逐行解码 UTF-8 JSON。
-- 每帧带最长边 ≤128px 的缩略封面元数据（含 hash）；`thumbnail.base64` 仅在封面变化或接收端（重）连后的首帧携带，其余帧为空字符串。带封面的单行可达数十 KB；接收端建议按 256 KB 以上的缓冲读取，或按行累积后再解析。
+- 无握手、无鉴权；Windows 端不回复 telemetry（无应答阶段）。接收端按 \n 切分并逐行解码 UTF-8 JSON；需要媒体控制时可沿同一连接回传命令行（见“媒体控制命令”）。
+- 每帧带最长边 64–512px（默认 128px，Windows 设置里的“封面清晰度”可调）的缩略封面元数据（含 hash）；`thumbnail.base64` 仅在封面变化或接收端（重）连后的首帧携带，其余帧为空字符串。带封面的单行可达数十 KB；接收端建议按 256 KB 以上的缓冲读取，或按行累积后再解析。
 - Windows 端断线后约 1.5 秒自动重连；未连接期间的帧直接丢弃（序号仍递增）。
 
 ## 顶层字段
@@ -20,6 +20,7 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 | seq | number | 帧序号，每次点击「开始发送」从 1 递增；即使该帧丢弃也会继续递增 |
 | timestampMs | number | 采集时间，Unix 毫秒（UTC） |
 | hostname | string | 发送端计算机名 |
+| background | string | 安卓端背景样式："fluid"（流体动态，缺省/默认）或 "static"（静态）；由 Windows 端设置，每帧发送 |
 | cpu | object | CPU 数据 |
 | memory | object | 内存数据 |
 | gpus | array | GPU 列表（可能为空） |
@@ -79,12 +80,12 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | mime | string | 固定为 "image/jpeg" |
-| width | number | 缩略图宽（最长边 ≤ 128） |
-| height | number | 缩略图高（最长边 ≤ 128） |
+| width | number | 缩略图宽（最长边不超过 Windows 设置中的封面清晰度（64–512px，默认 128px）；不放大源图，实际以本字段为准） |
+| height | number | 缩略图高（同 width） |
 | hash | string | JPEG 字节的 SHA-256 前 16 个十六进制字符，便于接收端去重 |
 | base64 | string | JPEG 缩略图的 base64；仅在封面变化或接收端（重）连后的首帧携带，其余帧为空字符串（沿用同 hash 的上一次封面） |
 
-> 发送端按媒体缓存封面，歌词等每秒变化的 `artist` 不会触发重新编码。`thumbnail` 对象存在且 `base64` 为空时，接收端应保留同 `hash` 的上一张封面；`thumbnail` 为 `null` 表示当前无封面，应清空。发送端在接收端重连后会补发完整 base64。
+> 发送端按媒体缓存封面，歌词等每秒变化的 `artist` 不会触发重新编码。`thumbnail` 对象存在且 `base64` 为空时，接收端应保留同 `hash` 的上一张封面；`thumbnail` 为 `null` 表示当前无封面，应清空。发送端在接收端重连后会补发完整 base64。Windows 设置里的封面清晰度滑块（64–512px，默认 128px，步进 16）改变发送缩略图的最长边；尺寸变化会改变 JPEG 字节与 `hash`，下一帧即以新 `hash` 重发 `base64`。不会放大源图。
 
 ## 示例
 
@@ -95,6 +96,7 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
   "seq": 42,
   "timestampMs": 1766064000123,
   "hostname": "MY-PC",
+  "background": "fluid",
   "cpu": {
     "name": "13th Gen Intel(R) Core(TM) i5-13500H",
     "physicalCores": 12,
@@ -145,12 +147,33 @@ Windows 端（发送端）→ 安卓端 / 其他显示端（接收端）。
 
 说明：示例中的 perCorePercent 只画了 4 个值，实际长度等于 logicalCores；缩略图 base64 已截断。
 
+## 媒体控制命令（接收端 → Windows 端）
+
+接收端可在已建立的同一条 TCP 长连接上回传命令行（NDJSON，一行一条，UTF-8）；Windows 端在连接期间按行读取，只处理 `type` 为 `command` 的行并立即执行：
+
+| action | 说明 |
+| --- | --- |
+| media.previous | 上一首 |
+| media.playPause | 播放 / 暂停切换 |
+| media.next | 下一首 |
+
+示例：
+
+~~~json
+{"type":"command","action":"media.next"}
+~~~
+
+- 命令随时可发，不等待每秒的 telemetry 节拍；无回执，执行结果由后续 telemetry 的 `smtc.playbackStatus` 等字段反映。
+- Windows 端会忽略未知的 `type`/`action` 或格式错误的行。
+- 命令仅在当前连接有效；断线重连期间发送的命令可能丢失，重连后重新点击即可。
+
 ## 接收建议（安卓端）
 
 1. 用 Socket 连到 Windows 配置的 IP 和端口（注意不要连反；Android 端是服务端/监听端，还是由 Android 主动连接 Windows？当前协议为 Windows 主动连接到接收端，因此接收端需在手机/电脑上监听 9000 端口）。
 2. 按 \n 分行，每行用 UTF-8 解码后 JSON 解析；忽略未知字段，容忍缺失的可空字段。
 3. 缩略封面按 hash 缓存：收到空 `base64` 时沿用上一张；hash 变化且带来新 `base64` 时才重新解码；`thumbnail` 为 `null` 时清空。
 4. 建议处理 \n 之外的空行（忽略）和超长行（限制上限防止内存问题）。
+5. 需要媒体控制时，可在同一连接回传 `{"type":"command","action":"media.playPause"}` 等命令行；详见“媒体控制命令”。
 
 ## 本地 / Windows 接收端的注意事项
 

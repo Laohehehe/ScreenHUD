@@ -7,15 +7,23 @@ using Windows.Storage.Streams;
 
 namespace ScreenHudSender.Services;
 
-/// <summary>SMTC 当前媒体会话：标题、艺术家、专辑、播放状态、进度与 128px 缩略封面（JPEG base64；按媒体缓存，artist 歌词变化不触发重编码）。</summary>
+/// <summary>SMTC 当前媒体会话：标题、艺术家、专辑、播放状态、进度与 64–512px 缩略封面（默认 128；按媒体缓存，artist 歌词变化不触发重编码）。</summary>
 public sealed class SmtcMonitor
 {
-    private const uint ThumbnailMaxSize = 128;
+    private int _thumbnailMaxSize = 128;
+    private readonly SemaphoreSlim _managerGate = new(1, 1);
 
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private string _lastThumbnailKey = "";
     private string? _lastThumbnailErrorKey;
     private ThumbnailInfo? _cachedThumbnail;
+
+    /// <summary>发送封面最长边上限（64–512px，默认 128）。变更后下一次读取会用新尺寸重新编码。</summary>
+    public int ThumbnailMaxSize
+    {
+        get => Volatile.Read(ref _thumbnailMaxSize);
+        set => Volatile.Write(ref _thumbnailMaxSize, SettingsStore.NormalizeCoverClarity(value));
+    }
 
     public async Task<SmtcInfo> ReadAsync(CancellationToken cancellationToken)
     {
@@ -23,8 +31,8 @@ public sealed class SmtcMonitor
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _manager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            var session = _manager.GetCurrentSession();
+            var manager = await GetManagerAsync();
+            var session = manager.GetCurrentSession();
             if (session is null)
             {
                 _lastThumbnailKey = "";
@@ -78,6 +86,46 @@ public sealed class SmtcMonitor
         return info;
     }
 
+    private async Task<GlobalSystemMediaTransportControlsSessionManager> GetManagerAsync()
+    {
+        var manager = _manager;
+        if (manager is not null)
+        {
+            return manager;
+        }
+        await _managerGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return _manager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+        }
+        finally
+        {
+            _managerGate.Release();
+        }
+    }
+
+    /// <summary>执行安卓端回传的媒体控制命令：media.previous / media.playPause / media.next。</summary>
+    public async Task<bool> ExecuteCommandAsync(string action)
+    {
+        var manager = await GetManagerAsync().ConfigureAwait(false);
+        var session = manager.GetCurrentSession();
+        if (session is null)
+        {
+            return false;
+        }
+        switch (action)
+        {
+            case "media.previous":
+                return await session.TrySkipPreviousAsync();
+            case "media.playPause":
+                return await session.TryTogglePlayPauseAsync();
+            case "media.next":
+                return await session.TrySkipNextAsync();
+            default:
+                return false;
+        }
+    }
+
     private async Task<ThumbnailInfo?> ReadThumbnailAsync(
         GlobalSystemMediaTransportControlsSessionMediaProperties media,
         SmtcInfo info,
@@ -85,7 +133,8 @@ public sealed class SmtcMonitor
     {
         // Artist 不参与缓存键：部分播放器（如 此处为敏感内容,已省略 的 SMTC 歌词）会把歌词实时写入 artist，
         // 每秒变化不应导致封面重读重编码。TrackNumber 用于区分同标题/同专辑的不同曲目。
-        var key = $"{info.SourceApp}\u001f{info.Title}\u001f{info.Album}\u001f{media.TrackNumber}";
+        var maxSize = ThumbnailMaxSize;
+        var key = $"{info.SourceApp}\u001f{info.Title}\u001f{info.Album}\u001f{media.TrackNumber}\u001f{maxSize}";
         var reference = media.Thumbnail;
         if (reference is null)
         {
@@ -102,7 +151,7 @@ public sealed class SmtcMonitor
         {
             cancellationToken.ThrowIfCancellationRequested();
             using var source = await reference.OpenReadAsync();
-            var encoded = await EncodeThumbnailAsync(source);
+            var encoded = await EncodeThumbnailAsync(source, maxSize);
             if (encoded is null)
             {
                 _lastThumbnailKey = key;
@@ -140,7 +189,7 @@ public sealed class SmtcMonitor
         }
     }
 
-    private static async Task<EncodedThumbnail?> EncodeThumbnailAsync(IRandomAccessStream source)
+    private static async Task<EncodedThumbnail?> EncodeThumbnailAsync(IRandomAccessStream source, int maxSize)
     {
         var decoder = await BitmapDecoder.CreateAsync(source);
         var width = decoder.PixelWidth;
@@ -149,7 +198,7 @@ public sealed class SmtcMonitor
         {
             return null;
         }
-        var scale = Math.Min(1.0, ThumbnailMaxSize / (double)Math.Max(width, height));
+        var scale = Math.Min(1.0, maxSize / (double)Math.Max(width, height));
         var targetWidth = (uint)Math.Max(1, Math.Round(width * scale));
         var targetHeight = (uint)Math.Max(1, Math.Round(height * scale));
 
